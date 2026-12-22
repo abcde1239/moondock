@@ -230,7 +230,7 @@ test "adapt omits only unrepresentable restore thresholds and leaves unchanged a
 }
 
 ///|
-test "incremental folds agree with full sizing projection across resizes and stale history" {
+test "fixed sizing folds agree with equivalent explicit minima across resizes and stale history" {
   let ws = adapt_policy_ok(
     @moondock.Workspace::new(
       Some(
@@ -257,8 +257,21 @@ test "incremental folds agree with full sizing projection across resizes and sta
     ),
   )
   let priorities = { "a": 1, "b": 0, "c": 1, "d": 2 }
-  // An unused sizing rule forces full remeasurement without constraining any leaf.
+  // Equivalent explicit minima use the ordinary measurement path. Pin only
+  // the lower bound in the oracle: fixed rules may change final allocation.
+  let explicit = adapt_policy_ok(
+    ws.set_minimum("B", { width: 54, height: 30, }),
+  )
   let rule : @moondock.GroupSizing = {
+    max_width: Some(60),
+    max_height: None,
+    fixed_width: Some(54),
+    fixed_height: None,
+    preferred_width: None,
+    preferred_height: Some(40),
+  }
+  // Without effective constraints, both allocation paths must agree.
+  let neutral : @moondock.GroupSizing = {
     max_width: None,
     max_height: None,
     fixed_width: None,
@@ -271,20 +284,38 @@ test "incremental folds agree with full sizing projection across resizes and sta
     for width in [110, 38, 4, 40, 80, 103, 104, 120] {
       for height in [75, 24, 10, 60, 97] {
         let size : @moondock.Size = { width, height, }
-        let fast = adapt_policy_ok(
+        let plain = adapt_policy_ok(
           ws.adapt(size, divider=4, priorities~, previous~, margin=5, manual~),
+        )
+        let sized = adapt_policy_ok(
+          ws.adapt(size, divider=4, priorities~, previous~, margin=5, manual~, rules={
+            "unused": neutral,
+          }),
+        )
+        assert_eq(plain.rects, sized.rects)
+        assert_eq(plain.restoration, sized.restoration)
+        assert_eq(plain.hidden, sized.hidden)
+        assert_true(plain.visible.same_layout(sized.visible))
+        let fast = adapt_policy_ok(
+          explicit.adapt(
+            size,
+            divider=4,
+            priorities~,
+            previous~,
+            margin=5,
+            manual~,
+          ),
         )
         let full = adapt_policy_ok(
           ws.adapt(size, divider=4, priorities~, previous~, margin=5, manual~, rules={
-            "unused": rule,
+            "b": rule,
           }),
         )
         assert_eq(fast.hidden, full.hidden)
         assert_eq(fast.minimum, full.minimum)
         assert_eq(fast.required, full.required)
         assert_eq(fast.restoration, full.restoration)
-        assert_eq(fast.rects, full.rects)
-        assert_true(fast.visible.same_layout(full.visible))
+        assert_eq(fast.rects.length(), full.rects.length())
         previous = fast.hidden
       }
     }

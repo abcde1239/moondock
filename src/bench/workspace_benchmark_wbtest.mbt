@@ -81,6 +81,44 @@ test "Workspace release baseline" (bencher : @bench.T) {
         ),
       )
     })
+    let rules : Map[String, @dock.GroupSizing] = {
+      "group-0": {
+        fixed_width: Some(90),
+        max_height: Some(90),
+        preferred_height: Some(72),
+        fixed_height: None,
+        max_width: None,
+        preferred_width: None,
+      },
+    }
+    guard workspace.adapt(
+        narrow,
+        divider~,
+        priorities~,
+        previous=folded.hidden,
+        margin=16,
+        rules~,
+      )
+      is Ok(sized) else {
+      fail("sized fold fixture failed")
+    }
+    assert_true(!sized.hidden.is_empty())
+    bencher.bench(
+      name="Workspace::adapt constrained / \{groups} groups",
+      count=10,
+      () => {
+        bencher.keep(
+          workspace.adapt(
+            narrow,
+            divider~,
+            priorities~,
+            previous=sized.hidden,
+            margin=16,
+            rules~,
+          ),
+        )
+      },
+    )
     bencher.bench(name="Workspace::solve / \{groups} groups", count=10, () => {
       bencher.keep(workspace.solve(size, divider~))
     })

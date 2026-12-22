@@ -36,6 +36,7 @@ fn adaptive_prune(node : Node, hidden : Map[String, Unit]) -> Node? {
 priv struct AdaptiveProjection {
   visible : Workspace
   measured : Measured?
+  sized : SizedTree?
   minimum : Size
 }
 
@@ -53,20 +54,36 @@ fn adaptive_project(
       None => None
     },
   }
-  if !rules.is_empty() {
-    return visible
-      .sizing_minimum(divider, rules, deferred)
-      .map(minimum => { visible, measured: None, minimum, })
+  if !rules.is_empty() && visible.root is Some(node) {
+    return measure_sized(node, divider, rules, deferred~)
+      .map(fn(sized) {
+        let minimum = match sized {
+          Some(tree) => tree.minimum()
+          None => { width: 0, height: 0, }
+        }
+        { visible, measured: None, sized, minimum, }
+      })
       .map_err(message => Sizing(message))
   }
   match visible.normalize() {
     Some(layout) =>
       measure(layout, divider, {})
       .map(fn(measured) {
-        { visible, measured: Some(measured), minimum: measured.minimum(), }
+        {
+          visible,
+          sized: None,
+          measured: Some(measured),
+          minimum: measured.minimum(),
+        }
       })
       .map_err(error => Geometry(error))
-    None => Ok({ visible, measured: None, minimum: { width: 0, height: 0, }, })
+    None =>
+      Ok({
+        visible,
+        sized: None,
+        measured: None,
+        minimum: { width: 0, height: 0, },
+      })
   }
 }
 
@@ -193,77 +210,42 @@ pub fn Workspace::adapt(
       hidden[id] = ()
     }
   }
-  // Hard sizing rules also validate bands and conflicts. Keep the full
-  // projection path for those rules; ordinary folds touch only the ancestor path.
-  let setters = if rules.is_empty() &&
-    !candidates.is_empty() &&
+  // The baseline validated all eligible groups. Pruning can only decrease
+  // minima, so trials cannot introduce a new overflow or leaf conflict.
+  let setters = if !candidates.is_empty() &&
     (!hidden.is_empty() || !adaptive_fits(baseline.minimum, size)) {
     fold_index(baseline, priorities, divider)
   } else {
     Map([])
   }
-  fn toggle(id : String, show : Bool) -> Result[Size, WorkspaceError] {
-    if show {
-      hidden.remove(id)
-    } else {
-      hidden[id] = ()
-    }
-    if setters.get(id) is Some(set) {
-      return Ok(set(show))
-    }
-    adaptive_project(baseline.visible.root, hidden, divider, rules).map(p => {
-      p.minimum
-    })
-  }
   let mut minimum = baseline.minimum
-  if !hidden.is_empty() {
-    if setters.is_empty() {
-      match adaptive_project(baseline.visible.root, hidden, divider, rules) {
-        Ok(projected) => minimum = projected.minimum
-        Err(error) => return Err(error)
-      }
-    } else {
-      for id, set in setters {
-        if hidden.contains(id) {
-          minimum = set(false)
-        }
-      }
-    }
+  for id, _ in hidden {
+    minimum = setters[id](false)
   }
   for (_, id) in candidates {
     if adaptive_fits(minimum, size) {
       break
     }
     if !hidden.contains(id) {
-      match toggle(id, false) {
-        Ok(next) => minimum = next
-        Err(error) => return Err(error)
-      }
+      minimum = setters[id](false)
+      hidden[id] = ()
     }
   }
   if !adaptive_fits(minimum, size) {
     return Err(Geometry(InsufficientSpace(required=minimum, available=size)))
   }
   let margin = margin.max(0)
-  fn rollback(id : String) -> Unit {
-    hidden[id] = ()
-    if setters.get(id) is Some(set) {
-      ignore(set(false))
-    }
-  }
   // Rejected restores cannot become feasible by adding more groups.
   for i = candidates.length() - 1; i >= 0; i = i - 1 {
     let (_, id) = candidates[i]
     if hidden.contains(id) {
-      let trial = match toggle(id, true) {
-        Ok(value) => value
-        Err(error) => return Err(error)
-      }
+      let trial = setters[id](true)
       if adaptive_restore_size(minimum, trial, margin) is Some(threshold) &&
         adaptive_fits(threshold, size) {
+        hidden.remove(id)
         minimum = trial
       } else {
-        rollback(id)
+        ignore(setters[id](false))
       }
     }
   }
@@ -300,15 +282,11 @@ pub fn Workspace::adapt(
       ids.push(id)
       // Measure this group alongside the final view, not the partial view
       // from its failed restore attempt. Put it back before trying any other.
-      let trial = toggle(id, true)
-      rollback(id)
-      match trial {
-        Ok(value) =>
-          if adaptive_restore_size(current.minimum, value, margin)
-            is Some(threshold) {
-            restoration[id] = threshold
-          }
-        Err(error) => return Err(error)
+      let trial = setters[id](true)
+      ignore(setters[id](false))
+      if adaptive_restore_size(current.minimum, trial, margin)
+        is Some(threshold) {
+        restoration[id] = threshold
       }
     }
   }

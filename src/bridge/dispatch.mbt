@@ -79,7 +79,13 @@ fn dispatch_action(request : DispatchRequest) -> Json raise {
     }
     _ => request.edit(kind)
   }
-  response(updated, viewport.project(updated))
+  // Only an exact ratio replacement can be replayed by the SDK. Keep all
+  // validation, including divider locks and viewport feasibility, here.
+  response(
+    updated,
+    viewport.project(updated),
+    geometry_only=kind == "ratio" && action.get("geometryOnly") is Some(True),
+  )
 }
 
 ///|

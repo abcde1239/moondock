@@ -49,3 +49,16 @@ export function validOverlay(value) {
     int(value.x, 0, I32_MAX) && int(value.y, 0, I32_MAX) &&
     int(value.width, 1, I32_MAX) && int(value.height, 1, I32_MAX);
 }
+
+// Replay an engine-approved ratio replacement without cloning sibling subtrees.
+export function withRatio(workspace, index, id, ratio) {
+  const split = index.splits.get(id);
+  if (!split || !int(ratio, 0, 10000)) throw new Error('Invalid ratio patch');
+  if (split.ratio === ratio) return workspace;
+  let node = { ...split, ratio };
+  while (index.parents.has(node.id)) {
+    const parent = index.splits.get(index.parents.get(node.id));
+    node = { ...parent, [parent.first.id === node.id ? 'first' : 'second']: node };
+  }
+  return { ...workspace, root: node };
+}

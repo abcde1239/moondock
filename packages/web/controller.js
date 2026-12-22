@@ -2,7 +2,7 @@ import { floatPlan } from './float-plan.js';
 import { createClient } from './client.js';
 import { check, emptyDocument, panelDefinition, prune, readDocument, validateDocument } from './document.js';
 import { diffEvents } from './events.js';
-import { indexWorkspace, int, rectValue } from './model.js';
+import { indexWorkspace, int, rectValue, withRatio } from './model.js';
 import { sameJSON } from './metadata.js';
 
 export class DockError extends Error {
@@ -17,6 +17,7 @@ export class DockError extends Error {
 const edits = new Set(['activate', 'close', 'closeMany', 'remove', 'reopen', 'move', 'reorder', 'ratio',
   'equalize', 'equalizeSubtree', 'minimum', 'merge', 'swap', 'drag', 'dockTo', 'splitTab']);
 const solve = { type: 'solve' };
+const geometry = { ...solve, geometryOnly: true };
 const eventNames = { added: 'panelAdded', removed: 'panelRemoved', moved: 'panelMoved', activated: 'panelActivated',
   closed: 'panelClosed', reopened: 'panelReopened', layout: 'layoutChanged', metadata: 'policyChanged' };
 
@@ -63,10 +64,10 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       throw new DockError('INVALID', error?.message ?? String(error), error);
     } finally { busy = false; }
   }
-  function project(doc, action = solve, previous = [], viewport = { width, height }) {
+  function project(doc, action = solve, previous = [], viewport = { width, height }, patchRatio) {
     check(int(viewport.width, 1, 2147483647) && int(viewport.height, 1, 2147483647), 'Invalid viewport');
     const p = doc.policies;
-    const result = request({ ...action, diagnostics: true }, { ...viewport, ...p, workspace: doc.layout, manual: [], hidden: previous,
+    const result = request({ ...action, diagnostics: true }, { ...viewport, ...p, patchRatio, workspace: doc.layout, manual: [], hidden: previous,
       metadata: p.permissions, overlays: doc.floating, divider: doc.preferences.divider });
     if (result.error) throw new DockError('ENGINE', result.error, undefined, result.reason);
     return result;
@@ -112,6 +113,9 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     if (historyLimit) { past.push(doc); if (past.length > historyLimit) past.shift(); }
     future.length = 0;
   }
+  function indexOf(doc) {
+    return doc.layout === current.workspace ? current.index : indexWorkspace(doc.layout);
+  }
   function step(doc, command, previous) {
     const hidden = previous.hidden;
     const { type, id } = command;
@@ -128,7 +132,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       doc.floating = plan.candidate.overlays;
     } else if (type === 'float') {
       if (command.rect === null && doc.policies.locked.includes(id)) throw new DockError('ENGINE', 'Locked group', undefined, 'POLICY');
-      const group = indexWorkspace(doc.layout).groups.get(id);
+      const group = indexOf(doc).groups.get(id);
       check(group?.active, 'Unknown or closed group');
       if (command.rect === null) {
         doc.floating = { ...doc.floating };
@@ -140,6 +144,12 @@ export function createController({ dispatch, width = 960, height = 600, divider 
         action = { type: 'floatEdit', sourceKind: 'group', id, placement: 'detach', target: id };
       }
       if (command.rect === null) action = solve;
+    } else if (type === 'ratio') {
+      const ratio = command.ratio;
+      const result = project(doc, { type, id, ratio, geometryOnly: true }, hidden, undefined,
+        () => withRatio(doc.layout, indexOf(doc), id, ratio));
+      doc.layout = result.workspace;
+      return result;
     } else if (type === 'theme') {
       check(command.value === 'dark' || command.value === 'light', 'Invalid theme');
       doc.preferences = { ...doc.preferences, theme: command.value };
@@ -180,7 +190,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       const doc = from.at(-1), now = current.doc;
       const themeOnly = !current.hidden.length && doc.layout === now.layout && doc.policies === now.policies &&
         doc.floating === now.floating && doc.preferences.divider === now.preferences.divider;
-      const next = themeOnly ? { ...current, doc } : state(doc, project(doc));
+      const next = themeOnly ? { ...current, doc } : state(doc, project(doc, geometry));
       to.push(save()); from.pop();
       return publish(next, action, true);
     });
@@ -246,7 +256,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     resize: (w,h) => guard(() => {
       if (w === width && h === height) return false;
       const viewport = { width: w, height: h };
-      return publish(state(current.doc, project(current.doc, { type: 'solve', geometryOnly: true }, current.hidden, viewport), viewport, current.index), 'resize');
+      return publish(state(current.doc, project(current.doc, geometry, current.hidden, viewport), viewport, current.index), 'resize');
     }),
     subscribe(callback) {
       if (disposed) throw new DockError('DISPOSED', 'Dock disposed');

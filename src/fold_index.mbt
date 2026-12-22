@@ -54,7 +54,11 @@ fn fold_index(
       _ => abort("inconsistent measured projection")
     }
   }
-  if baseline.visible.root is Some(root) && baseline.measured is Some(tree) {
+  let measurement = match baseline.sized {
+    Some(tree) => Some(tree.fold_measurement())
+    None => baseline.measured
+  }
+  if baseline.visible.root is Some(root) && measurement is Some(tree) {
     visit(root, tree, fn(value) { value.unwrap_or({ width: 0, height: 0, }) })
   }
   setters

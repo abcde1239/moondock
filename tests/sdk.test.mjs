@@ -239,3 +239,45 @@ test('SDK theme-only history skips dispatch and compact resize invalidates the c
   w.resize(804, 480);
   assert.equal(w.layout().groups.main.width, 804);
 });
+
+test('SDK compact ratios preserve nested branches, rollback, locks and legacy transport', () => {
+  const compact = workspace(), legacy = workspace({ dispatch(input) {
+    const req = JSON.parse(input);
+    delete req.action.geometryOnly;
+    return dispatch(JSON.stringify(req));
+  } });
+  const commands = [add('a'), split, { ...split, id: 'c', target: 'tools', groupId: 'lower', splitId: 't', zone: 'bottom' },
+    { type: 'ratio', id: 't', ratio: 4300 }, { type: 'ratio', id: 's', ratio: 5200 }];
+  for (const w of [compact, legacy]) w.batch(commands);
+  const before = compact.snapshot();
+  assert.equal(before.layout.root.second.ratio, 4300);
+  for (const w of [compact, legacy]) {
+    assert.throws(() => w.batch([{ type: 'ratio', id: 't', ratio: 3300 }, { type: 'ratio', id: 's', ratio: -1 }]));
+    assert.deepEqual(w.snapshot(), before);
+    w.execute({ type: 'ratio', id: 't', ratio: 3800 });
+    w.undo(); assert.deepEqual(w.snapshot(), before); w.redo();
+    w.execute({ type: 'policies', value: { dividerLocks: ['t'] } });
+    assert.throws(() => w.execute({ type: 'ratio', id: 't', ratio: 4200 }), { reason: 'POLICY' });
+  }
+  assert.deepEqual(compact.snapshot(), legacy.snapshot());
+  assert.deepEqual(compact.layout(), legacy.layout());
+});
+
+test('SDK projection reuse respects hysteresis, failed solves and public snapshot isolation', () => {
+  let calls = 0;
+  const w = workspace({ dispatch(input) { calls++; return dispatch(input); } });
+  w.batch([add('a'), split, { type: 'policies', value: { priorities: { tools: 1 } } }]);
+  w.resize(250, 400);
+  assert.deepEqual(w.layout().hidden, []);
+  w.resize(200, 400); w.resize(250, 400);
+  assert.deepEqual(w.layout().hidden, ['tools']);
+  w.resize(300, 400); w.resize(310, 400); w.resize(320, 400);
+  const copy = w.layout(); copy.groups.main.width = 0;
+  const count = calls;
+  w.resize(310, 400); w.resize(320, 400);
+  assert.equal(calls, count);
+  assert.ok(w.layout().groups.main.width > 0);
+  for (let i = 0; i < 2; i++) assert.throws(() => w.resize(1, 1), { code: 'ENGINE' });
+  assert.equal(calls, count + 2);
+  assert.equal(w.layout().width, 320);
+});

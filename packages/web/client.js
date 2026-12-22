@@ -15,6 +15,9 @@ export function createClient(dispatch, { immutableLayout = false } = {}) {
   // Only the SDK owns immutable workspace objects. Mutable playground fixtures
   // must be serialized afresh. Keep at most one encoded tree per controller.
   let lastTree, encoded;
+  // Two successful projections per SDK instance. Key every non-tree input,
+  // including previous hidden IDs: identical pixels can have different folds.
+  const recent = [];
   function request(action, candidate) {
     try {
       const fields = {
@@ -25,13 +28,20 @@ export function createClient(dispatch, { immutableLayout = false } = {}) {
         sizing: candidate.sizing, locked: candidate.locked, dividerLocks: candidate.dividerLocks, previous: candidate.hidden,
         permissions: wirePermissions(candidate.metadata), action,
       };
-      let payload;
-      if (immutableLayout && action.type === 'solve' && action.geometryOnly) {
+      let payload, key;
+      const compact = immutableLayout && action.geometryOnly && (action.type === 'solve' || candidate.patchRatio);
+      if (compact) {
+        const header = JSON.stringify(fields);
+        if (action.type === 'solve') {
+          key = header;
+          const hit = recent.find(entry => entry.tree === candidate.workspace && entry.key === key);
+          if (hit) return hit.result;
+        }
         if (lastTree !== candidate.workspace) {
           encoded = JSON.stringify(candidate.workspace);
           lastTree = candidate.workspace;
         }
-        payload = `{"workspace":${encoded},${JSON.stringify(fields).slice(1)}`;
+        payload = `{"workspace":${encoded},${header.slice(1)}`;
       } else payload = JSON.stringify({ workspace: candidate.workspace, ...fields });
       const result = JSON.parse(dispatch(payload));
       if (!object(result)) throw new Error('引擎返回了无效响应。');
@@ -42,8 +52,8 @@ export function createClient(dispatch, { immutableLayout = false } = {}) {
         }
         return { error: error || '引擎未能完成操作。', ...(result.reason === 'POLICY' ? { reason: 'POLICY' } : {}) };
       }
-      if (action.type === 'solve' && action.geometryOnly && result.geometryOnly === true) {
-        result.workspace = candidate.workspace;
+      if (compact && result.geometryOnly === true) {
+        result.workspace = candidate.patchRatio ? candidate.patchRatio() : candidate.workspace;
       }
       if (!object(result.workspace) || !object(result.groups) || !object(result.dividers) ||
           !recordSize(result.required) || !recordSize(result.minimum) ||
@@ -52,6 +62,10 @@ export function createClient(dispatch, { immutableLayout = false } = {}) {
           !Object.values(result.groups).every(rectValue) || !Object.values(result.dividers).every(rectValue) ||
           (result.preview != null && !rectValue(result.preview))) {
         throw new Error('引擎响应与布局协议不匹配。');
+      }
+      if (key && result.geometryOnly === true) {
+        recent.unshift({ tree: candidate.workspace, key, result });
+        if (recent.length > 2) recent.pop();
       }
       return result;
     } catch (error) {

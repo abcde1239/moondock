@@ -216,18 +216,18 @@ fn measure_sized(
 }
 
 ///|
-fn Workspace::sizing_minimum(
-  self : Workspace,
-  divider : Int32,
-  rules : Map[String, GroupSizing],
-  deferred : Map[String, Unit]?,
-) -> Result[Size, String] {
-  let empty : Size = { width: 0, height: 0, }
-  guard self.root is Some(root) else { return Ok(empty) }
-  measure_sized(root, divider, rules, deferred~).map(tree => {
-    match tree {
-      Some(measured) => measured.minimum()
-      None => empty
-    }
-  })
+// Fold trials use only lower bounds. Fixed dimensions are already included;
+// caps and preferences still apply when allocating the final visible tree.
+fn SizedTree::fold_measurement(self : SizedTree) -> Measured {
+  match self {
+    SizedGroup(id, _) => Leaf(id, self.minimum())
+    SizedSplit(_, axis, ratio, _, a, b) =>
+      Branch(
+        axis,
+        ratio,
+        self.minimum(),
+        a.fold_measurement(),
+        b.fold_measurement(),
+      )
+  }
 }
