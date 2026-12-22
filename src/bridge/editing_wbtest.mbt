@@ -449,3 +449,40 @@ test "explicit node edge and indexed insertion use visible destination geometry"
   req["manual"] = ["right"]
   tools_expect_error(send(req), "HiddenGroup")
 }
+
+///|
+test "pointer group docking rejects unrelated ancestors, divider hits and locked targets" {
+  let req = request(editing_fixture(), 330)
+  for kind in ["previewTo", "dockTo"] {
+    req["action"] = {
+      "type": @json.to_json(kind),
+      "sourceKind": "group",
+      "placement": "pointer",
+      "id": "left",
+      "x": 320,
+      "y": 40,
+      "anchor": "left",
+    }
+    tools_expect_error(send(req), "Invalid dock ancestor")
+    req["action"] = {
+      "type": @json.to_json(kind),
+      "sourceKind": "group",
+      "placement": "pointer",
+      "id": "left",
+      "x": 180,
+      "y": 40,
+    }
+    tools_expect_error(send(req), "visible group")
+    req["action"] = {
+      "type": @json.to_json(kind),
+      "sourceKind": "group",
+      "placement": "pointer",
+      "id": "left",
+      "x": 250,
+      "y": 40,
+    }
+    req["locked"] = ["right"]
+    tools_expect_error(send(req), "Locked group")
+    req["locked"] = []
+  }
+}

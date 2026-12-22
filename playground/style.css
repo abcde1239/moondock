@@ -226,7 +226,16 @@ fieldset { padding: 0; margin: 0; min-width: 0; border: 0; }
 .divider[data-axis="horizontal"] { cursor: col-resize; }
 .divider[data-axis="vertical"] { cursor: row-resize; }
 .divider:hover, .divider:focus-visible, .divider.is-dragging { background: #a58be5; }
-.surface[data-drag="tab"] { cursor: grabbing; }
+.group-grip {
+  order: -1; display: grid; place-items: center; flex: 0 0 min(16px, 15cqw);
+  color: #9299b1; cursor: grab; user-select: none; touch-action: none; font-size: 14px;
+}
+.group-grip:hover { color: var(--accent); background: #34394c; }
+.surface:is([data-drag="tab"], [data-drag="group"]) { cursor: grabbing; }
+#insert-marker {
+  position: absolute; z-index: 3; width: 3px; pointer-events: none;
+  background: #dacaff; box-shadow: 0 0 5px #a78bfa; border-radius: 2px;
+}
 .preview { position: absolute; z-index: 2; display: grid; place-items: center; overflow: hidden; background: #9b7bef4d; border: 1px solid #d3c0ff; border-radius: 3px; pointer-events: none; }
 .preview span { color: #f6f1ff; background: #3d305a; border-radius: 4px; padding: 2px 6px; font-size: 11px; white-space: nowrap; }
 

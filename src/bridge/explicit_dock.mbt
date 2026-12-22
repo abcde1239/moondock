@@ -44,6 +44,7 @@ fn DispatchRequest::explicit_dock(
     _ => raise DispatchError("Expected sourceKind tab or group.")
   }
   ignore(require_visible_group(snapshot, origin))
+  let action = pointer_drop(action, workspace, snapshot)
   let placement : String = read(action, "placement")
   let (target, destination, zone, new_group, edge) : (
     @dock.DockTarget,
@@ -120,5 +121,48 @@ fn DispatchRequest::explicit_dock(
     response(workspace, view, preview=(rect, zone))
   } else {
     response(candidate, next)
+  }
+}
+
+///|
+// The browser owns tab strip geometry. Body hits use the same zones as tab docking.
+fn pointer_drop(
+  action : Map[String, Json],
+  workspace : @dock.Workspace,
+  snapshot : @dock.LayoutSnapshot,
+) -> Map[String, Json] raise DispatchError {
+  let placement : String = read(action, "placement")
+  if placement != "pointer" {
+    return action
+  }
+  guard snapshot.hit(read(action, "x"), read(action, "y"))
+    is Some(Target(group, zone)) else {
+    raise DispatchError("Drop onto a visible group.")
+  }
+  if zone is Center {
+    guard workspace.find_node(group) is Some(Group(_, tabs, _)) else {
+      raise DispatchError("Unknown group.")
+    }
+    let count = tabs.filter(tab => !tab.closed).length()
+    return {
+      "placement": "insert",
+      "target": @json.to_json(group),
+      "index": @json.to_json(count),
+    }
+  }
+  let anchor : String = if action.contains("anchor") {
+    read(action, "anchor")
+  } else {
+    group
+  }
+  guard workspace.find_node(anchor) is Some(node) &&
+    find_group(node, (id, _) => id == group) is Some(_) else {
+    raise DispatchError("Invalid dock ancestor.")
+  }
+  {
+    "placement": "node",
+    "target": @json.to_json(anchor),
+    "zone": @json.to_json(zone_name(zone)),
+    "ratio": 5000,
   }
 }

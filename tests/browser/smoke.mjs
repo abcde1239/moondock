@@ -9,6 +9,7 @@ import {
   addTab, bounds, byId, folded, noError, openTabManagement, panel, ready, sourceGroup, sourceTree, tab, tools,
 } from './helpers.mjs';
 import { registerWorkspaceTools } from './workspace-tools.mjs';
+import { registerDockDrag } from './dock-drag.mjs';
 import { registerTabStrip } from './tab-strip.mjs';
 
 const root = fileURLToPath(new URL('../../playground/', import.meta.url));
@@ -392,6 +393,7 @@ smoke('the tab chooser distinguishes a custom 终端 from the built-in terminal 
 
 registerWorkspaceTools(smoke);
 registerTabStrip(smoke);
+registerDockDrag(smoke);
 
 smoke('standalone host preserves edits, folds and disposes panels', async page => {
   await page.goto(new URL('host/index.html', url).href);

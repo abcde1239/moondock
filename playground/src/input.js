@@ -1,10 +1,9 @@
 import { $ } from './dom.js';
 import { ZONE_NAMES } from './fixtures.js';
 import { tabMeta } from './metadata.js';
-import { groupLocked, tabLocked } from './model.js';
+import { tabLocked } from './model.js';
 import { canCloseTab } from './tab-strip.js';
-
-const OVERLAY_TARGET_HINT = '浮动窗口或侧栏不能作为停靠目标。';
+import { dropTarget } from './drop-target.js';
 
 export function bindInput({ surface, scene, preview, importDialog, getState, apply, previewRequest,
   drawScene, drawPreview, focusTab, setStatus, readyStatus }) {
@@ -32,17 +31,15 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
   function zoneName(zone) {
     return ZONE_NAMES.get(typeof zone === 'string' ? zone.toLowerCase() : '') ?? '停靠预演';
   }
-  function dockTargetError(x, y) {
-    // Pointer capture redirects events to surface, so use real DOM hit-testing for overlays.
-    const target = document.elementFromPoint(x, y);
-    if (target?.closest('[data-dock-overlay]')) return OVERLAY_TARGET_HINT;
-    const panel = target?.closest('#scene .panel[data-group-id]');
-    return panel && groupLocked(getState(), panel.dataset.groupId) ? '目标组已锁定，不能停靠。' : null;
-  }
-  function movePreview(point, id) {
-    if (!point || !canMoveTab(getState(), id)) return null;
-    const result = previewRequest({ type: 'preview', id, ...point });
-    return result.error || (result.preview?.width > 0 && result.preview.height > 0) ? result : null;
+  const marker = $('insert-marker');
+  function resolveDrop(current, scroll) {
+    const point = logicalPoint(current.x, current.y);
+    if (!point) return null;
+    const drop = dropTarget(getState(), surface, current, point, scroll);
+    if (!drop?.action) return drop;
+    const explicit = Boolean(drop.action.placement);
+    const result = previewRequest({ ...drop.action, type: explicit ? 'previewTo' : 'preview' });
+    return { ...drop, ...result, commit: { ...drop.action, type: explicit ? 'dockTo' : 'dock' } };
   }
   function renderGesture() {
     frame = 0;
@@ -62,17 +59,22 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
       }
       return;
     }
-    const point = logicalPoint(gesture.x, gesture.y);
-    const blocked = point && dockTargetError(gesture.x, gesture.y);
-    const key = blocked || (point ? `${point.x},${point.y}` : '');
-    if (key === gesture.lastPoint) return;
-    gesture.lastPoint = key;
-    const result = blocked ? { error: blocked } : movePreview(point, gesture.id);
+    const result = resolveDrop(gesture, true);
+    if (result?.autoScroll) frame = requestAnimationFrame(renderGesture);
+    marker.hidden = !result?.marker || !result.preview || Boolean(result.error);
+    if (!marker.hidden) {
+      const box = surface.getBoundingClientRect();
+      marker.style.left = `${result.marker.x - box.left - surface.clientLeft}px`;
+      marker.style.top = `${result.marker.y - box.top - surface.clientTop}px`;
+      marker.style.height = `${result.marker.height}px`;
+    }
     preview.hidden = !result?.preview || Boolean(result.error);
     if (!preview.hidden) {
       drawPreview(result.preview);
-      $('preview-label').textContent = zoneName(result.zone);
-      setStatus(`${zoneName(result.zone)} · 松开停靠 / Esc 取消`, 'preview');
+      const scope = result.zone === 'center' ? '' : result.label;
+      const label = result.marker ? result.label : [scope, zoneName(result.zone)].filter(Boolean).join(' · ');
+      $('preview-label').textContent = label;
+      setStatus(`${label} · 松开停靠 / Esc 取消`, 'preview');
     } else {
       setStatus(result?.error ?? '拖到标签组内预演 · Esc 取消', result?.error ? 'error' : 'preview');
     }
@@ -83,7 +85,7 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
     gesture = null;
     if (frame) cancelAnimationFrame(frame);
     frame = 0;
-    preview.hidden = true;
+    marker.hidden = preview.hidden = true;
     delete surface.dataset.drag;
     if (surface.hasPointerCapture(current.pointer)) surface.releasePointerCapture(current.pointer);
     if (current.moved) {
@@ -109,10 +111,10 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
   });
   scene.addEventListener('pointerdown', (event) => {
     if (getState().maximizedGroup !== null || !event.isPrimary || event.button !== 0 || gesture) return;
-    const target = event.target.closest('[data-control="tab"], [data-control="divider"]');
+    const target = event.target.closest('[data-control="tab"], [data-control="group"], [data-control="divider"]');
     if (!target || target.closest('[data-dock-overlay]')) return;
     const { control, id, axis } = target.dataset;
-    if (control === 'divider' ? getState().lockedSplits.has(id) : !canMoveTab(getState(), id)) return;
+    if (control === 'divider' ? getState().lockedSplits.has(id) : control === 'tab' && !canMoveTab(getState(), id)) return;
     blockedClickUntil = 0;
     gesture = {
       kind: control, id, axis, pointer: event.pointerId,
@@ -122,6 +124,7 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
   });
   document.addEventListener('pointermove', (event) => {
     if (event.pointerId !== gesture?.pointer) return;
+    gesture.shift = event.shiftKey;
     gesture.x = event.clientX;
     gesture.y = event.clientY;
     if (!gesture.moved) {
@@ -137,20 +140,24 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
     const current = gesture;
     current.x = event.clientX;
     current.y = event.clientY;
-    const point = current.kind === 'tab' && current.moved ? logicalPoint(current.x, current.y) : null;
+    current.shift = event.shiftKey;
+    const drop = current.kind !== 'divider' && current.moved ? resolveDrop(current, false) : null;
     const delta = current.kind === 'divider' && current.moved ? dragDelta(current) : 0;
     stopGesture();
     if (delta && !getState().lockedSplits.has(current.id)) apply({ type: 'drag', id: current.id, delta });
-    if (point && canMoveTab(getState(), current.id)) {
-      const blocked = dockTargetError(current.x, current.y);
-      const result = blocked ? { error: blocked } : movePreview(point, current.id);
-      if (result?.error) setStatus(result.error, 'error');
-      else if (result?.preview) apply({ type: 'dock', id: current.id, ...point });
-    }
+    if (drop?.error) setStatus(drop.error, 'error');
+    else if (drop?.preview) apply(drop.commit);
   });
   for (const type of ['pointercancel', 'lostpointercapture']) {
     document.addEventListener(type, (event) => {
       if (event.pointerId === gesture?.pointer) stopGesture(true);
+    });
+  }
+  for (const type of ['keydown', 'keyup']) {
+    document.addEventListener(type, event => {
+      if (event.key !== 'Shift' || !gesture?.moved || gesture.kind === 'divider') return;
+      gesture.shift = event.shiftKey;
+      if (!frame) frame = requestAnimationFrame(renderGesture);
     });
   }
   window.addEventListener('blur', () => stopGesture(true));

@@ -271,11 +271,18 @@ export function createTabStrip({ state, group, locked, apply, activate, focusTab
     })), undefined, group.active);
   });
   bar.append(lane, overflow);
+  if (!overlay && !locked && state.maximizedGroup === null && group.tabs.every(tab => tabMeta(state, tab.id).movable)) {
+    const grip = element('span', 'group-grip', '⠿');
+    grip.dataset.control = 'group';
+    grip.dataset.id = group.id;
+    grip.title = '拖动整组 · 拖至工作区外沿可跨组停靠 · Shift 拖到边缘可停靠到父级';
+    bar.append(grip);
+  }
   observer ??= new ResizeObserver((records) => {
     for (const { target } of records) {
       const [scroll, more] = target.children;
       // Compare to the full strip to avoid the overflow button creating its own overflow.
-      const hidden = scroll.scrollWidth <= target.clientWidth;
+      const hidden = scroll.scrollWidth <= target.clientWidth - (target.querySelector('.group-grip')?.offsetWidth ?? 0);
       if (hidden && popup?.anchor === more) closePopup();
       more.hidden = hidden;
     }
