@@ -224,3 +224,18 @@ test "dispatch add and remove return errors without publishing invalid candidate
   assert_eq(send(req), before)
   assert_eq(before["workspace"], saved)
 }
+
+///|
+test "policy diagnostics are opt-in and never decorate unrelated engine errors" {
+  let req = request(fixture(), 330)
+  req["locked"] = ["dock-group-1"]
+  req["action"] = { "type": "close", "id": "explorer" }
+  assert_eq(Json::object(send(req)), { "error": "Locked group: dock-group-1." })
+  req["action"] = { "type": "close", "id": "explorer", "diagnostics": true }
+  assert_eq(Json::object(send(req)), {
+    "error": "Locked group: dock-group-1.",
+    "reason": "POLICY",
+  })
+  req["action"] = { "type": "bad", "diagnostics": true }
+  assert_eq(Json::object(send(req)), { "error": "Unknown action: bad." })
+}

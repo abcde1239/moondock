@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pathToFileURL } from 'node:url';
-import { createWorkspace, DockError } from '../packages/web/index.js';
+import { createDock, createWorkspace, DockError } from '../packages/web/index.js';
 const { dispatch } = await import(process.env.MOONDOCK_ENGINE ? pathToFileURL(process.env.MOONDOCK_ENGINE) : '../playground/engine.js');
 function workspace(options = {}) {
   const dock = createWorkspace({ dispatch, ...options });
@@ -105,4 +105,89 @@ test('SDK policy and theme events reflect only committed documents', () => {
   assert.equal(events.length, 3);
   assert.ok(w.undo());
   assert.equal(w.snapshot().preferences.theme, 'dark');
+});
+
+test('SDK movement reports open positions and physical slots across reorder, move and merge', () => {
+  const w = workspace();
+  w.batch([add('a'), add('gap'), add('c'), { type: 'close', id: 'gap' }, split]);
+  const moves = new Map();
+  w.subscribe(e => { if (e.type === 'panelMoved') moves.set(e.id, e); });
+  function positions(id, from, to, oldSlot, slot) {
+    const e = moves.get(id);
+    assert.deepEqual([e.fromOpenIndex, e.openIndex, e.fromSlot, e.slot, e.fromIndex, e.index],
+      [from, to, oldSlot, slot, oldSlot, slot]);
+    moves.clear();
+  }
+  w.execute({ type: 'reorder', id: 'a', index: 1 });
+  positions('a', 0, 1, 0, 2);
+  w.execute({ type: 'move', id: 'a', target: 'tools', index: 1 });
+  positions('a', 1, 1, 2, 1);
+  w.execute({ type: 'merge', source: 'main', target: 'tools' });
+  positions('gap', null, null, 1, 3);
+  w.undo();
+  positions('c', 2, 0, 2, 0);
+});
+
+test('SDK restore canonicalizes absent data, rejects lossy values and preserves redo on rejection', () => {
+  const w = workspace();
+  w.addPanel(add('a'));
+  const doc = w.snapshot();
+  delete doc.panels.a.data;
+  assert.equal(w.restore(doc), false);
+  assert.ok(!Object.hasOwn(doc.panels.a, 'data'));
+  w.execute({ type: 'close', id: 'a' });
+  w.undo();
+  let events = 0;
+  w.subscribe(() => events++);
+  for (const data of [undefined, NaN, Infinity, new Date(), { value: undefined }, new (class Data {})()]) {
+    doc.panels.a.data = data;
+    assert.throws(() => w.restore(doc), { code: 'INVALID' });
+  }
+  const valid = w.snapshot();
+  assert.throws(() => w.restore({ ...valid, floating: new Map() }), { code: 'INVALID' });
+  assert.equal(events, 0);
+  assert.ok(w.redo());
+  doc.panels.a.data = { draft: [null, 3, 'text'] };
+  assert.ok(w.restore(doc));
+  assert.deepEqual(w.snapshot(), JSON.parse(JSON.stringify(doc)));
+});
+
+test('SDK policy rejections have a stable reason across single and batch edits', () => {
+  const w = workspace();
+  w.batch([add('a'), split]);
+  w.execute({ type: 'policies', value: { locked: ['main'] } });
+  const denied = { code: 'ENGINE', reason: 'POLICY' };
+  for (const command of [{ type: 'close', id: 'a' }, { type: 'remove', id: 'a' },
+    { type: 'closeMany', ids: ['a'] }, { type: 'drag', id: 's', delta: 3 }]) {
+    assert.throws(() => w.execute(command), denied);
+    assert.throws(() => w.batch([{ type: 'theme', value: 'light' }, command]), denied);
+  }
+  assert.equal(w.snapshot().preferences.theme, 'dark');
+  w.execute({ type: 'policies', value: { locked: [], permissions: { a: { pinned: true } } } });
+  assert.throws(() => w.execute({ type: 'close', id: 'a' }), denied);
+  assert.throws(() => w.execute({ type: 'activate', id: 'missing' }), e => e.code === 'ENGINE' && !e.reason);
+});
+
+test('SDK invalid inputs and disposed subscriptions use DockError', () => {
+  const w = workspace();
+  for (const run of [() => w.preview(null), () => w.subscribe(null), () => createWorkspace(), () => createDock(null),
+    () => createWorkspace({ dispatch, historyLimit: -1 }), () => createWorkspace({ dispatch, theme: 'invalid' })]) {
+    assert.throws(run, e => e instanceof DockError && e.code === 'INVALID');
+  }
+  w.dispose();
+  assert.throws(() => w.subscribe(() => {}), { code: 'DISPOSED' });
+});
+
+test('SDK singleton registration checks undo and redo documents without destroying them', () => {
+  const source = workspace();
+  source.batch([add('a'), add('b'), { type: 'close', id: 'b' }]);
+  for (const past of [false, true]) {
+    const w = createWorkspace({ dispatch });
+    w.restore(source.snapshot());
+    if (past) w.execute({ type: 'remove', id: 'b' }); else w.undo();
+    assert.throws(() => w.registerPanel('text', { singleton: true, mount() {} }), { code: 'INVALID' });
+    w.registerPanel('text', { mount() {} });
+    assert.ok(past ? w.undo() : w.redo());
+    assert.deepEqual(w.snapshot(), source.snapshot());
+  }
 });

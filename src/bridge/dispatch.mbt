@@ -1,6 +1,7 @@
 ///|
 priv suberror DispatchError {
   DispatchError(String)
+  PolicyDenied(String)
 }
 
 ///|
@@ -15,6 +16,20 @@ fn[T] check(result : Result[T, @dock.WorkspaceError]) -> T raise DispatchError {
 ///|
 fn dispatch_request(input : String) -> Json raise {
   let request = decode_request(input)
+  dispatch_action(request) catch {
+    PolicyDenied(message) =>
+      // Legacy consumers expect exactly one error field.
+      if request.action.get("diagnostics") is Some(True) {
+        { "error": @json.to_json(message), "reason": "POLICY" }
+      } else {
+        { "error": @json.to_json(message) }
+      }
+    error => raise error
+  }
+}
+
+///|
+fn dispatch_action(request : DispatchRequest) -> Json raise {
   let { workspace, viewport, action, .. } = request
   let kind : String = read(action, "type")
   let updated = match kind {

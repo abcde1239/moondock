@@ -4,7 +4,7 @@ fn require_unlocked(
   group : String,
 ) -> Unit raise DispatchError {
   if locked.contains(group) {
-    raise DispatchError("Locked group: \{group}.")
+    raise PolicyDenied("Locked group: \{group}.")
   }
 }
 

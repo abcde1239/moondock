@@ -4,7 +4,7 @@ fn DispatchRequest::check_divider(
   id : String,
 ) -> Unit raise DispatchError {
   if self.divider_locks.contains(id) {
-    raise DispatchError("Locked divider: \{id}.")
+    raise PolicyDenied("Locked divider: \{id}.")
   }
   require_split_unlocked(self.locked, self.workspace, id)
 }
@@ -18,7 +18,7 @@ fn DispatchRequest::check_equalize(
     Group(id, _, _) => require_unlocked(self.locked, id)
     Split(id, _, _, a, b) => {
       if self.divider_locks.contains(id) {
-        raise DispatchError("Locked divider: \{id}.")
+        raise PolicyDenied("Locked divider: \{id}.")
       }
       self.check_equalize(a)
       self.check_equalize(b)
@@ -60,9 +60,7 @@ fn DispatchRequest::check_drop(
   if center && self.workspace.find_node(target) is Some(Group(_, tabs, _)) {
     for tab in tabs {
       if self.permissions.get(tab.id) is Some(p) && !p.accepts_drop {
-        raise DispatchError(
-          "Group \{target} rejects incoming tabs (\{tab.id}).",
-        )
+        raise PolicyDenied("Group \{target} rejects incoming tabs (\{tab.id}).")
       }
     }
   }
@@ -78,9 +76,9 @@ fn DispatchRequest::check_direction(
   guard self.permissions.get(id) is Some(p) else { return }
   let name = zone_name(zone)
   if !p.zones.contains(name) {
-    raise DispatchError("Tab \{id} cannot dock \{name}.")
+    raise PolicyDenied("Tab \{id} cannot dock \{name}.")
   }
   if zone is Center && p.blocked_targets.contains(target) {
-    raise DispatchError("Tab \{id} cannot merge into \{target}.")
+    raise PolicyDenied("Tab \{id} cannot merge into \{target}.")
   }
 }

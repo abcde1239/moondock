@@ -7,9 +7,9 @@ const sizeOf = (rect) => ({ width: rect.width, height: rect.height });
 function tabPositions(index, other) {
   const positions = new Map();
   for (const { id, tabs } of index.groups.values()) {
-    let rank = 0;
+    let rank = 0, open = 0;
     for (const [slot, tab] of tabs.entries()) {
-      positions.set(tab.id, { slot, rank: other.tabs.get(tab.id)?.group.id === id ? rank++ : null });
+      positions.set(tab.id, { slot, open: tab.closed ? null : open++, rank: other.tabs.get(tab.id)?.group.id === id ? rank++ : null });
     }
   }
   return positions;
@@ -24,7 +24,7 @@ function projection(state) {
   return { maximizedFloat: state.maximizedFloat, dividerLocks: state.dividerLocks, groups, dividers, required, minimum, restoration, hidden: state.hidden, maximizedGroup: state.maximizedGroup };
 }
 
-export function diffEvents(before, after, action) {
+export function diffEvents(before, after, action, { explicitPositions = false } = {}) {
   const events = [];
   const emit = (type, fields = {}) => events.push(Object.freeze({ type, action, ...fields }));
   let layoutChanged = false;
@@ -58,7 +58,11 @@ export function diffEvents(before, after, action) {
     else {
       if (old.item.closed !== item.closed) structural(item.closed ? 'closed' : 'reopened', { id, group: group.id });
       if (old.group.id !== group.id || from.get(id).rank !== to.get(id).rank) {
-        structural('moved', { id, source: old.group.id, target: group.id, fromIndex: from.get(id).slot, index: to.get(id).slot });
+        const a = from.get(id), b = to.get(id);
+        structural('moved', {
+          id, source: old.group.id, target: group.id, fromIndex: a.slot, index: b.slot,
+          ...(explicitPositions ? { fromSlot: a.slot, slot: b.slot, fromOpenIndex: a.open, openIndex: b.open } : {}),
+        });
       }
       resized('tab', id, sizeOf(old.item), sizeOf(item));
     }

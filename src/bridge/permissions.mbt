@@ -77,10 +77,10 @@ fn DispatchRequest::require_close_allowed(
   if self.permissions.get(id) is Some(rule) &&
     self.workspace.find_tab(id) is Some(_) {
     if rule.pinned {
-      raise DispatchError("Pinned tab: \{id}.")
+      raise PolicyDenied("Pinned tab: \{id}.")
     }
     if !rule.closable {
-      raise DispatchError("Tab \{id} is not closable.")
+      raise PolicyDenied("Tab \{id} is not closable.")
     }
   }
 }
@@ -91,7 +91,7 @@ fn require_movable(
   id : String,
 ) -> Unit raise DispatchError {
   if permissions.get(id) is Some(rule) && !rule.movable {
-    raise DispatchError("Tab \{id} is not movable.")
+    raise PolicyDenied("Tab \{id} is not movable.")
   }
 }
 
@@ -101,7 +101,7 @@ fn require_splittable(
   id : String,
 ) -> Unit raise DispatchError {
   if permissions.get(id) is Some(rule) && !rule.splittable {
-    raise DispatchError("Tab \{id} is not splittable.")
+    raise PolicyDenied("Tab \{id} is not splittable.")
   }
 }
 
@@ -126,7 +126,7 @@ fn DispatchRequest::require_group_movable(
     for tab in tabs {
       require_movable(self.permissions, tab.id)
       if self.permissions.get(tab.id) is Some(p) && !p.group_movable {
-        raise DispatchError("Group movement disabled by \{tab.id}.")
+        raise PolicyDenied("Group movement disabled by \{tab.id}.")
       }
     }
   }

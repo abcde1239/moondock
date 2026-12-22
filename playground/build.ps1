@@ -9,7 +9,7 @@ Copy-Item -LiteralPath $artifact -Destination (Join-Path $PSScriptRoot 'engine.j
 foreach ($folder in 'packages/web', 'examples') {
     $source = Join-Path $project $folder
     $target = Join-Path $PSScriptRoot ('dist/' + (Split-Path -Leaf $folder))
-    Get-ChildItem -LiteralPath $source -File -Recurse | Where-Object Extension -In '.js', '.css', '.html' | ForEach-Object {
+    Get-ChildItem -LiteralPath $source -File -Recurse | Where-Object { $_.Extension -in '.js', '.css', '.html' -or $_.Name -like '*.d.ts' } | ForEach-Object {
         $dest = Join-Path $target ([IO.Path]::GetRelativePath($source, $_.FullName))
         New-Item -ItemType Directory -Force -Path (Split-Path $dest) | Out-Null
         Copy-Item -LiteralPath $_.FullName -Destination $dest

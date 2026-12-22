@@ -1,15 +1,16 @@
 import { floatPlan } from './float-plan.js';
 import { createClient } from './client.js';
-import { check, emptyDocument, panelDefinition, prune, validateDocument } from './document.js';
+import { check, emptyDocument, panelDefinition, prune, readDocument, validateDocument } from './document.js';
 import { diffEvents } from './events.js';
 import { indexWorkspace, int, rectValue } from './model.js';
-import { cloneJSON, sameJSON } from './metadata.js';
+import { sameJSON } from './metadata.js';
 
 export class DockError extends Error {
-  constructor(code, message, cause) {
+  constructor(code, message, cause, reason) {
     super(message, { cause });
     this.name = 'DockError';
     this.code = code;
+    if (reason) this.reason = reason;
   }
 }
 
@@ -20,7 +21,7 @@ const eventNames = { added: 'panelAdded', removed: 'panelRemoved', moved: 'panel
   closed: 'panelClosed', reopened: 'panelReopened', layout: 'layoutChanged', metadata: 'policyChanged' };
 
 function changes(before, after, action) {
-  const events = diffEvents(before, after, action).map(e => ({ ...e, type: eventNames[e.type] ?? e.type }));
+  const events = diffEvents(before, after, action, { explicitPositions: true }).map(e => ({ ...e, type: eventNames[e.type] ?? e.type }));
   if (before.doc.preferences.theme !== after.doc.preferences.theme) events.push({ type: 'themeChanged', action, theme: after.doc.preferences.theme });
   if (!sameJSON(before.doc.policies, after.doc.policies)) events.push({ type: 'policiesChanged', action });
   for (const id of new Set([...before.index.groups.keys(), ...after.index.groups.keys()])) {
@@ -43,7 +44,10 @@ function changes(before, after, action) {
 
 export function createController({ dispatch, width = 960, height = 600, divider = 6, theme = 'dark', historyLimit = 50,
   onError = console.error, render = () => {}, capture = () => {}, cleanup = () => {} }) {
-  check(typeof dispatch === 'function' && int(historyLimit, 0, 1000), 'Invalid dispatch or historyLimit');
+  if (typeof dispatch !== 'function' || !int(historyLimit, 0, 1000) || typeof onError !== 'function' ||
+      !int(width, 1, 2147483647) || !int(height, 1, 2147483647) || !int(divider, 1, 32) || !['light', 'dark'].includes(theme)) {
+    throw new DockError('INVALID', 'Invalid workspace options');
+  }
   const request = createClient(dispatch), registry = new Map(), listeners = new Set(), past = [], future = [];
   let busy = false, disposed = false;
   function report(error) { try { onError(error); } catch { /* diagnostic hooks never abort commits */ } }
@@ -53,15 +57,15 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     try { return callback(); }
     catch (error) {
       if (error instanceof DockError) throw error;
-      throw new DockError('INVALID', error.message ?? String(error), error);
+      throw new DockError('INVALID', error?.message ?? String(error), error);
     } finally { busy = false; }
   }
   function project(doc, action = solve, previous = [], viewport = { width, height }) {
     check(int(viewport.width, 1, 2147483647) && int(viewport.height, 1, 2147483647), 'Invalid viewport');
     const p = doc.policies;
-    const result = request(action, { ...viewport, ...p, workspace: doc.layout, manual: [], hidden: previous,
+    const result = request({ ...action, diagnostics: true }, { ...viewport, ...p, workspace: doc.layout, manual: [], hidden: previous,
       metadata: p.permissions, overlays: doc.floating, divider: doc.preferences.divider });
-    if (result.error) throw new DockError('ENGINE', result.error);
+    if (result.error) throw new DockError('ENGINE', result.error, undefined, result.reason);
     return result;
   }
   function state(doc, layout, viewport = { width, height }, index = validateDocument(doc, registry)) {
@@ -112,7 +116,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       action = plan.action;
       doc.floating = plan.candidate.overlays;
     } else if (type === 'float') {
-      check(!doc.policies.locked.includes(id), 'Locked group');
+      if (command.rect === null && doc.policies.locked.includes(id)) throw new DockError('ENGINE', 'Locked group', undefined, 'POLICY');
       const group = indexWorkspace(doc.layout).groups.get(id);
       check(group?.active, 'Unknown or closed group');
       if (command.rect === null) delete doc.floating[id];
@@ -132,7 +136,6 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       action = solve;
     } else {
       check(edits.has(type), `Unknown command: ${type}`);
-      if (type === 'close') check(!doc.policies.locked.includes(indexWorkspace(doc.layout).tabs.get(id)?.group.id), 'Locked group');
     }
     const result = project(doc, action, hidden);
     doc.layout = result.workspace;
@@ -166,6 +169,18 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     registerPanel(component, definition) {
       return guard(() => {
         check(typeof component === 'string' && component && !registry.has(component) && typeof definition?.mount === 'function', 'Invalid or duplicate component');
+        check(definition.singleton === undefined || typeof definition.singleton === 'boolean', 'Invalid singleton flag');
+        if (definition.singleton) {
+          // Registering a type must not make a reachable history entry unusable.
+          for (const doc of past.concat(future)) {
+            let seen = false;
+            for (const panel of Object.values(doc.panels)) {
+              if (panel.component !== component) continue;
+              check(!seen, `Singleton conflicts with history: ${component}`);
+              seen = true;
+            }
+          }
+        }
         registry.set(component, { ...definition });
         try { validateDocument(current.doc, registry); } catch (error) { registry.delete(component); throw error; }
         draw();
@@ -176,6 +191,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     undo: () => history(past, future, 'undo'), redo: () => history(future, past, 'redo'),
     preview(command) {
       if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
+      if (!command || typeof command !== 'object') throw new DockError('INVALID', 'Expected a preview command');
       if (command.type === 'floatDrop') {
         try {
           const plan = floatPlan(current, command);
@@ -198,9 +214,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       return current.index.tabs.get(id)?.group.id ?? null;
     },
     restore: value => guard(() => {
-      const doc = structuredClone(value);
-      validateDocument(doc, registry);
-      for (const panel of Object.values(doc.panels)) cloneJSON(panel.data ?? null);
+      const doc = readDocument(value, registry);
       const result = project(doc);
       doc.layout = result.workspace;
       const next = state(doc, result);
@@ -215,7 +229,8 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       return publish(state(current.doc, project(current.doc, solve, current.hidden, viewport), viewport, current.index), 'resize');
     }),
     subscribe(callback) {
-      check(!disposed && typeof callback === 'function', 'Invalid listener');
+      if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
+      if (typeof callback !== 'function') throw new DockError('INVALID', 'Invalid listener');
       listeners.add(callback);
       return () => listeners.delete(callback);
     },

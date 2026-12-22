@@ -28,7 +28,7 @@ export function createClient(dispatch) {
         if ((action.type === 'preview' || action.type === 'dock') && /^\s*HiddenGroup(?:\s*\(|\s*$)/.test(error)) {
           return { error: `停靠后面板组不可见，请放大视口或调整折叠策略。 · ${error}` };
         }
-        return { error: error || '引擎未能完成操作。' };
+        return { error: error || '引擎未能完成操作。', ...(result.reason === 'POLICY' ? { reason: 'POLICY' } : {}) };
       }
       if (!object(result.workspace) || !object(result.groups) || !object(result.dividers) ||
           !recordSize(result.required) || !recordSize(result.minimum) ||

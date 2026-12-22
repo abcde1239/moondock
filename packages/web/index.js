@@ -1,17 +1,21 @@
-import { createController } from './controller.js';
+import { createController, DockError } from './controller.js';
 import { cloneJSON } from './metadata.js';
 import { fit } from './float-geometry.js';
 import { bindGestures } from './interaction.js';
-export { DockError } from './controller.js';
+export { DockError };
 export { createHost } from './adapter.js';
 
 // The headless API has no dependence on document or window.
 export function createWorkspace(options) {
+  if (!options) throw new DockError('INVALID', 'Expected workspace options');
   const { dispatch, width, height, divider, theme, historyLimit, onError } = options;
   return createController({ dispatch, width, height, divider, theme, historyLimit, onError });
 }
 
-export function createDock({ container, renderTab, emptyText = 'No open panels', ...options }) {
+export function createDock(input) {
+  const { container, renderTab, emptyText = 'No open panels', ...options } = input ?? {};
+  if (container?.nodeType !== 1 || !container.ownerDocument || typeof emptyText !== 'string' ||
+      (renderTab !== undefined && typeof renderTab !== 'function')) throw new DockError('INVALID', 'Invalid dock options');
   const doc = container.ownerDocument;
   const el = (tag, cls, text) => {
     const node = doc.createElement(tag);
