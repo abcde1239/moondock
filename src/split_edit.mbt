@@ -139,12 +139,52 @@ pub fn Workspace::equalize_subtree(
   self : Workspace,
   id : String,
 ) -> Result[Workspace, WorkspaceError] {
-  guard self.root is Some(root) && locate_workspace_node(root, id) is Some(node) else {
-    return Err(UnknownNode(id))
+  self.edit_split(id, equalize_workspace_node)
+}
+
+///|
+priv enum SplitEdit {
+  Missing
+  GroupTarget
+  Same
+  Updated(Node)
+}
+
+///|
+// Resolve and rewrite in one traversal. A matching no-op stops the search
+// without rebuilding ancestors. Only a changed path allocates new splits.
+fn Workspace::edit_split(
+  self : Workspace,
+  id : String,
+  edit : (Node) -> Node?,
+) -> Result[Workspace, WorkspaceError] {
+  guard self.root is Some(root) else { return Err(UnknownNode(id)) }
+  fn visit(node : Node) -> SplitEdit {
+    match node {
+      Group(key, _, _) => if key == id { GroupTarget } else { Missing }
+      Split(key, axis, ratio, a, b) => {
+        if key == id {
+          return match edit(node) {
+            Some(next) => Updated(next)
+            None => Same
+          }
+        }
+        match visit(a) {
+          Updated(left) => Updated(Split(key, axis, ratio, left, b))
+          Missing =>
+            match visit(b) {
+              Updated(right) => Updated(Split(key, axis, ratio, a, right))
+              result => result
+            }
+          result => result
+        }
+      }
+    }
   }
-  if node is Group(_, _, _) {
-    return Err(NotSplit(id))
+  match visit(root) {
+    Missing => Err(UnknownNode(id))
+    GroupTarget => Err(NotSplit(id))
+    Same => Ok(self)
+    Updated(next) => Ok(Workspace::{ root: Some(next), })
   }
-  guard equalize_workspace_node(node) is Some(updated) else { return Ok(self) }
-  Ok(Workspace::{ root: Some(replace_node(root, id, updated)), })
 }

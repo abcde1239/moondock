@@ -3,6 +3,7 @@ package "local/moondock"
 
 import {
   "moonbitlang/core/debug",
+  "moonbitlang/core/json",
 }
 
 // Values
@@ -133,6 +134,7 @@ pub fn Workspace::equalize(Self) -> Result[Self, WorkspaceError]
 pub fn Workspace::equalize_subtree(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::find_node(Self, String) -> Node?
 pub fn Workspace::find_tab(Self, String) -> Tab?
+pub fn Workspace::from_json_value(@json.Json) -> Result[Self, String]
 pub fn Workspace::load_json(String) -> Result[Self, String]
 pub fn Workspace::merge_groups(Self, String, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::move_tab(Self, String, String, Int32) -> Result[Self, WorkspaceError]
@@ -154,6 +156,7 @@ pub fn Workspace::solve(Self, Size, divider~ : Int32) -> Result[Map[String, Rect
 pub fn Workspace::split_group(Self, String, DockZone, String, String, String, Size, Int32) -> Result[Self, WorkspaceError]
 pub fn Workspace::split_tab(Self, String, String, DockZone, String, String, Int32) -> Result[Self, WorkspaceError]
 pub fn Workspace::swap_groups(Self, String, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::to_json_value(Self) -> @json.Json
 pub fn Workspace::validate(Self) -> Result[Unit, WorkspaceError]
 
 #derive(Eq, @debug.Debug)

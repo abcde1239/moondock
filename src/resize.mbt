@@ -21,17 +21,12 @@ pub fn Workspace::resize_ratio(
   if bp < 0 || bp > 10000 {
     return Err(Geometry(InvalidRatio(bp)))
   }
-  let (root, axis, first, second) = match
-    workspace_resize_target(self, split_id) {
-    Ok(target) => target
-    Err(error) => return Err(error)
-  }
-  let updated = replace_node(
-    root,
-    split_id,
-    Split(split_id, axis, bp, first, second),
-  )
-  Ok(Workspace::{ root: Some(updated), })
+  self.edit_split(split_id, fn(node) {
+    guard node is Split(id, axis, old, first, second) && old != bp else {
+      return None
+    }
+    Some(Split(id, axis, bp, first, second))
+  })
 }
 
 ///|

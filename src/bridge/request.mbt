@@ -73,10 +73,25 @@ priv struct DispatchRequest {
   workspace : @dock.Workspace
   root_id : String?
   locked : Map[String, Unit]
-  divider_locks : Array[String]
+  divider_locks : Map[String, Unit]
   permissions : Map[String, TabPermissions]
   viewport : Viewport
   action : Map[String, Json]
+}
+
+///|
+fn read_lock_set(
+  fields : Map[String, Json],
+  key : String,
+) -> Map[String, Unit] raise DispatchError {
+  let result : Map[String, Unit] = Map([])
+  if fields.contains(key) {
+    let ids : Array[String] = read(fields, key)
+    for id in ids {
+      result[id] = ()
+    }
+  }
+  result
 }
 
 ///|
@@ -87,7 +102,7 @@ fn decode_request(input : String) -> DispatchRequest raise {
   )
   let saved = field(fields, "workspace")
   let saved_fields = object_fields(saved, "workspace")
-  let workspace = match @dock.Workspace::load_json(saved.stringify()) {
+  let workspace = match @dock.Workspace::from_json_value(saved) {
     Ok(workspace) => workspace
     Err(error) => raise DispatchError("Invalid workspace: \{error}")
   }
@@ -95,13 +110,7 @@ fn decode_request(input : String) -> DispatchRequest raise {
     Some({ "id": String(id), .. }) => Some(id)
     _ => None
   }
-  let locked : Map[String, Unit] = Map([])
-  if fields.contains("locked") {
-    let ids : Array[String] = read(fields, "locked")
-    for id in ids {
-      locked[id] = ()
-    }
-  }
+  let locked = read_lock_set(fields, "locked")
   let viewport : Viewport = {
     size: { width: read(fields, "width"), height: read(fields, "height"), },
     divider: read(fields, "divider"),
@@ -116,10 +125,6 @@ fn decode_request(input : String) -> DispatchRequest raise {
   }
   let action = object_fields(field(fields, "action"), "action")
   let permissions = read_permissions(fields)
-  let divider_locks : Array[String] = if fields.contains("dividerLocks") {
-    read(fields, "dividerLocks")
-  } else {
-    []
-  }
+  let divider_locks = read_lock_set(fields, "dividerLocks")
   { workspace, root_id, locked, divider_locks, permissions, viewport, action, }
 }

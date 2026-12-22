@@ -49,13 +49,19 @@ fn encode_persistence_node(node : Node) -> Json {
 ///|
 /// Serialize the full workspace tree, including hidden groups and closed tabs.
 pub fn Workspace::save_json(self : Workspace) -> String {
+  self.to_json_value().stringify()
+}
+
+///|
+/// Build a fresh schema 1 value for embedding in a larger JSON envelope.
+pub fn Workspace::to_json_value(self : Workspace) -> Json {
   Json::object({
     "schema": Json::number(1),
     "root": match self.root {
       Some(node) => encode_persistence_node(node)
       None => Json::null()
     },
-  }).stringify()
+  })
 }
 
 ///|
@@ -107,6 +113,13 @@ fn persistence_integer(
     !repr.contains("E") &&
     number >= -2147483648.0 &&
     number <= 2147483647.0 {
+    return number.to_int()
+  }
+  // Programmatically built values have no token spelling to check.
+  if value is Number(number, repr=None) &&
+    number >= -2147483648.0 &&
+    number <= 2147483647.0 &&
+    number.to_int().to_double() == number {
     return number.to_int()
   }
   raise InvalidPersistence("\{field} must be a signed 32-bit JSON integer")
@@ -209,6 +222,18 @@ pub fn Workspace::load_json(text : String) -> Result[Workspace, String] {
       reject_duplicate_keys=true,
       preserve_number_repr=true,
     )
+    Workspace::from_json_value(value)
+  } catch {
+    InvalidPersistence(message) => Err(message)
+    error => Err("invalid workspace JSON: \{error}")
+  }
+}
+
+///|
+/// Decode an embedded workspace. Parse external text with duplicate-key rejection
+/// and preserved number spellings, or use load_json for standalone documents.
+pub fn Workspace::from_json_value(value : Json) -> Result[Workspace, String] {
+  try {
     guard value is Object(fields) &&
       fields.length() == 2 &&
       fields is { "schema": schema, "root": root, .. } else {
@@ -224,9 +249,13 @@ pub fn Workspace::load_json(text : String) -> Result[Workspace, String] {
       Null => None
       node => Some(decode_persistence_node(node, 1))
     }
-    Workspace::new(root).map_err(error => "invalid workspace: \{Repr(error)}")
+    // Decoding creates fresh tab arrays; only caller-owned trees need a defensive copy.
+    let workspace = Workspace::{ root, }
+    match workspace.validate() {
+      Ok(_) => Ok(workspace)
+      Err(error) => Err("invalid workspace: \{Repr(error)}")
+    }
   } catch {
     InvalidPersistence(message) => Err(message)
-    error => Err("invalid workspace JSON: \{error}")
   }
 }

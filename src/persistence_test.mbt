@@ -396,3 +396,26 @@ test "edge dock checks final depth after pruning an empty source" {
   assert_true(candidate.find_node("new-split") is Some(_))
   persistence_assert_round_trip(candidate)
 }
+
+///|
+test "embedded workspace values round trip and reject invalid numeric values" {
+  let source = persistence_document(
+    persistence_group_with_tab("64", "48", "false", "\"tab\""),
+  )
+  let workspace = persistence_ok(@moondock.Workspace::load_json(source))
+  let embedded = workspace.to_json_value()
+  let restored = persistence_ok(@moondock.Workspace::from_json_value(embedded))
+  assert_eq(restored.save_json(), workspace.save_json())
+  assert_true(
+    @moondock.Workspace::from_json_value({ "schema": 1.5, "root": Json::null() })
+    is Err(_),
+  )
+  assert_true(
+    @moondock.Workspace::from_json_value({
+      "schema": 1,
+      "root": Json::null(),
+      "extra": true,
+    })
+    is Err(_),
+  )
+}

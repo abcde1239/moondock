@@ -38,14 +38,14 @@ fn response(
   workspace : @dock.Workspace,
   view : (@dock.Adapted, @dock.LayoutSnapshot),
   preview? : (@dock.Rect, @dock.DockZone),
-) -> Json raise @json.ParseError {
+) -> Json {
   let (adapted, snapshot) = view
   let restoration : Map[String, Json] = Map([])
   for id, size in adapted.restoration {
     restoration[id] = size_json(size)
   }
   let fields = {
-    "workspace": @json.parse(workspace.save_json()),
+    "workspace": workspace.to_json_value(),
     "groups": rects_json(snapshot.groups),
     "dividers": rects_json(snapshot.dividers),
     "hidden": @json.to_json(adapted.hidden),
