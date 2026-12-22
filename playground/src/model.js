@@ -67,8 +67,8 @@ function ancestorLocks(index, locked) {
   return splits;
 }
 // Only keep the inputs necessary to solve again; derived rectangles and DOM are not history.
-function snapshot({ workspace, width, height, hidden, preset, policyPreset, priorities, manual, sizing, locked, overlays, metadata, selected }) {
-  return { workspace, width, height, hidden, preset, policyPreset, priorities, manual, sizing, locked, overlays, metadata, selected };
+function snapshot({ workspace, width, height, hidden, preset, policyPreset, priorities, manual, sizing, locked, overlays, metadata, selected, dividerLocks = [] }) {
+  return { workspace, width, height, hidden, preset, policyPreset, priorities, manual, sizing, locked, overlays, metadata, selected, dividerLocks };
 }
 function changed(before, after) {
   const { selected: _beforeSelection, ...left } = before;
@@ -85,10 +85,13 @@ function workspaceCandidate(workspace, width, height, policyPreset, policy = {})
   }
   // Legacy presets omit the fields; an explicit empty map means every group is protected.
   const { priorities = FOLD_POLICIES[policyPreset], manual = [], sizing = {}, locked = [], overlays = {} } = policy;
-  const { groups, tabs } = indexWorkspace(workspace);
+  const { groups, tabs, splits } = indexWorkspace(workspace);
+  const locks = policy.dividerLocks ?? [];
+  if (!Array.isArray(locks) || !locks.every(idValue)) throw new Error('分隔条锁定列表无效。');
+  const dividerLocks = [...new Set(locks.filter(id => splits.has(id)))];
   const retained = retainPolicy(groups, { priorities, manual, sizing, locked, overlays });
   const metadata = metadataFor(tabs, Object.hasOwn(policy, 'metadata') ? parseMetadata(policy.metadata) : {});
-  return { workspace, width, height, policyPreset, ...retained, metadata, hidden: [], preset: null };
+  return { workspace, width, height, policyPreset, ...retained, metadata, dividerLocks, hidden: [], preset: null };
 }
 function selectedVisibleTab(state, id = state.selected) {
   const entry = state.index.tabs.get(id);
@@ -137,8 +140,9 @@ function visibilityLabel(state, id) {
 }
 
 // Named presets intentionally exclude history, transient mode, selection and hysteresis.
-function presetData({ workspace, width, height, policyPreset, priorities, manual, sizing, locked, overlays, metadata }) {
+function presetData({ workspace, width, height, policyPreset, priorities, manual, sizing, locked, overlays, metadata, dividerLocks = [] }) {
   return { workspace, width, height, preset: policyPreset, priorities, manual, sizing, locked, overlays,
+    ...(dividerLocks.length ? { dividerLocks } : {}),
     ...(metadata && Object.keys(metadata).length ? { metadata } : {}),
   };
 }

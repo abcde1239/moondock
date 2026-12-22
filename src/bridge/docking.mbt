@@ -45,6 +45,7 @@ fn DispatchRequest::plan_dock(
   let source_group = tab_group(workspace, root_id, id)
   self.require_move_allowed(id)
   require_unlocked(locked, group)
+  self.check_drop(FromTab(id), group, zone)
   let new_ids = match zone {
     Center => None
     _ => {

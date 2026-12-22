@@ -101,6 +101,7 @@ function presetFields(value) {
   }
   if (Object.hasOwn(value, 'manual')) data.manual = groupList(value.manual, '手动折叠');
   if (Object.hasOwn(value, 'sizing')) data.sizing = groupRecord(value.sizing, '尺寸约束', sizingFields);
+  if (Object.hasOwn(value, 'dividerLocks')) data.dividerLocks = groupList(value.dividerLocks, '分隔条锁定');
   if (Object.hasOwn(value, 'locked')) data.locked = groupList(value.locked, '锁定');
   if (Object.hasOwn(value, 'overlays')) data.overlays = groupRecord(value.overlays, '浮层', overlayFields);
   const metadata = Object.getOwnPropertyDescriptor(value, 'metadata');

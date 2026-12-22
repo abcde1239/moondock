@@ -1,5 +1,7 @@
+export const DOCK_ZONES = Object.freeze(['left', 'right', 'top', 'bottom', 'center']);
 const DEFAULTS = Object.freeze({
   title: '', icon: '', data: null, dirty: false, pinned: false,
+  groupMovable: true, acceptsDrop: true, zones: DOCK_ZONES, blockedTargets: Object.freeze([]),
   closable: true, movable: true, splittable: true,
 });
 const DATA_DEPTH = 64;
@@ -38,6 +40,12 @@ function parseTabMeta(value) {
     if (!Object.hasOwn(DEFAULTS, key)) throw new Error('标签元数据包含未知字段。');
     const field = ownValue(value, key);
     if (key === 'data') return [key, cloneJSON(field)];
+    if (key === 'zones' || key === 'blockedTargets') {
+      const values = cloneJSON(field);
+      if (!Array.isArray(values) || values.some(v => typeof v !== 'string' || !v.length ||
+        (key === 'zones' && !DOCK_ZONES.includes(v)))) throw new Error('停靠策略无效。');
+      return [key, Object.freeze([...new Set(values)])];
+    }
     if (typeof field !== typeof DEFAULTS[key]) throw new Error(`标签元数据 ${key} 的类型无效。`);
     return [key, field];
   }));

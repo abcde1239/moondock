@@ -73,6 +73,7 @@ priv struct DispatchRequest {
   workspace : @dock.Workspace
   root_id : String?
   locked : Map[String, Unit]
+  divider_locks : Array[String]
   permissions : Map[String, TabPermissions]
   viewport : Viewport
   action : Map[String, Json]
@@ -115,5 +116,10 @@ fn decode_request(input : String) -> DispatchRequest raise {
   }
   let action = object_fields(field(fields, "action"), "action")
   let permissions = read_permissions(fields)
-  { workspace, root_id, locked, permissions, viewport, action, }
+  let divider_locks : Array[String] = if fields.contains("dividerLocks") {
+    read(fields, "dividerLocks")
+  } else {
+    []
+  }
+  { workspace, root_id, locked, divider_locks, permissions, viewport, action, }
 }

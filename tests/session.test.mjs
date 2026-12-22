@@ -660,6 +660,7 @@ test('metadata defaults, safe special keys, atomic patch, and history/preset pru
   const workspace = { schema: 1, root: makeGroup('group', [makeTab('__proto__'), makeTab('constructor')]) };
   h.run('import', { workspace });
   const defaults = { title: '', icon: '', data: null, dirty: false, pinned: false,
+    groupMovable: true, acceptsDrop: true, zones: ['left', 'right', 'top', 'bottom', 'center'], blockedTargets: [],
     closable: true, movable: true, splittable: true };
   assert.deepEqual(tabMeta(h.state(), '__proto__'), defaults);
   const settings = { title: '<b>literal</b>', icon: '◈', dirty: true, data: { ['__proto__']: { values: [null, 3, false] } } };
@@ -830,4 +831,41 @@ test('reentrant event edits are queued after the current batch and cancellation 
   });
   h.run('activate', { id: 'workspace.mbt' });
   assert.deepEqual(events, [['activated', false], ['selection', false], ['metadata', true]]);
+});
+
+test('divider policies are reversible, survive preset restore, and disappear with pruned splits', () => {
+  const h = harness();
+  h.run('initialize');
+  const id = 'editor-split';
+  const saved = presetData(h.run('toggleDividerLock', { id }));
+  assert.deepEqual(saved.dividerLocks, [id]);
+  assert.deepEqual(h.calls.at(-1).dividerLocks, [id]);
+  assert.equal(h.run('undo').lockedSplits.has(id), false);
+  assert.equal(h.run('redo').lockedSplits.has(id), true);
+  assert.deepEqual(h.run('reset').dividerLocks, []);
+  assert.ok(h.run('load', { saved }).lockedSplits.has(id));
+  const empty = h.run('import', { workspace: { schema: 1, root: null } });
+  assert.deepEqual(empty.dividerLocks, []);
+  assert.ok(h.run('undo').lockedSplits.has(id));
+});
+
+test('docking permissions validate and copy arrays, and never forward business data', () => {
+  const h = harness();
+  h.run('initialize');
+  const zones = ['left', 'center'];
+  const patch = { zones, blockedTargets: [terminal], acceptsDrop: false, groupMovable: false, data: 'private' };
+  h.run('metadata', { id: main, patch });
+  zones.push('right');
+  h.viewport(900);
+  const wire = h.calls.at(-1).permissions[main];
+  assert.deepEqual(wire.zones, ['left', 'center']);
+  assert.equal(wire.acceptsDrop, false);
+  assert.equal(wire.groupMovable, false);
+  assert.deepEqual(wire.blockedTargets, [terminal]);
+  assert.ok(!Object.hasOwn(wire, 'data'));
+  const before = h.state();
+  for (const invalid of [{ zones: ['unknown'] }, { blockedTargets: [null] }, { acceptsDrop: 1 }]) {
+    assert.ok(h.send('metadata', { id: main, patch: invalid }).error);
+    assert.equal(h.state(), before);
+  }
 });

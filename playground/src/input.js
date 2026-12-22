@@ -25,8 +25,12 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
   function dragDelta(current) {
     const state = getState();
     const rect = surface.getBoundingClientRect();
-    if (current.axis === 'horizontal') return Math.round((current.x - current.startX) * state.width / (rect.width || 1));
-    return Math.round((current.y - current.startY) * state.height / (rect.height || 1));
+    const horizontal = current.axis === 'horizontal';
+    const pixels = horizontal ? (current.x - current.startX) * state.width / (rect.width || 1)
+      : (current.y - current.startY) * state.height / (rect.height || 1);
+    const input = $('drag-step');
+    const step = input.validity.valid ? input.valueAsNumber || 1 : 1;
+    return Math.sign(pixels) * Math.round(Math.abs(pixels) / step) * step;
   }
   function zoneName(zone) {
     return ZONE_NAMES.get(typeof zone === 'string' ? zone.toLowerCase() : '') ?? '停靠预演';
@@ -107,7 +111,8 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
     const state = getState();
     if (!divider || state.maximizedGroup !== null || state.lockedSplits.has(divider.dataset.id)) return;
     event.preventDefault();
-    apply({ type: 'ratio', id: divider.dataset.id, ratio: 5000 });
+    const type = $('divider-double').value;
+    if (type !== 'none') apply({ type, id: divider.dataset.id, ...(type === 'ratio' ? { ratio: 5000 } : {}) });
   });
   scene.addEventListener('pointerdown', (event) => {
     if (getState().maximizedGroup !== null || !event.isPrimary || event.button !== 0 || gesture) return;

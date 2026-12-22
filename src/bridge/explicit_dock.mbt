@@ -99,6 +99,7 @@ fn DispatchRequest::explicit_dock(
     }
     _ => raise DispatchError("Expected placement root, node or insert.")
   }
+  self.check_drop(source, destination, zone)
   let candidate = check(workspace.dock_to(source, target, group_id?=new_group))
   let next = viewport.project(candidate)
   let (_, after) = next

@@ -271,7 +271,10 @@ export function createTabStrip({ state, group, locked, apply, activate, focusTab
     })), undefined, group.active);
   });
   bar.append(lane, overflow);
-  if (!overlay && !locked && state.maximizedGroup === null && group.tabs.every(tab => tabMeta(state, tab.id).movable)) {
+  if (!overlay && !locked && state.maximizedGroup === null && group.tabs.every(tab => {
+    const meta = tabMeta(state, tab.id);
+    return meta.movable && meta.groupMovable;
+  })) {
     const grip = element('span', 'group-grip', '⠿');
     grip.dataset.control = 'group';
     grip.dataset.id = group.id;

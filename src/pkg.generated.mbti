@@ -130,6 +130,7 @@ pub fn Workspace::close(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::close_tabs(Self, Array[String]) -> Result[Self, WorkspaceError]
 pub fn Workspace::dock_to(Self, DockSource, DockTarget, group_id? : String) -> Result[Self, WorkspaceError]
 pub fn Workspace::equalize(Self) -> Result[Self, WorkspaceError]
+pub fn Workspace::equalize_subtree(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::find_node(Self, String) -> Node?
 pub fn Workspace::find_tab(Self, String) -> Tab?
 pub fn Workspace::load_json(String) -> Result[Self, String]

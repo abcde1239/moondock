@@ -62,6 +62,7 @@ fn DispatchRequest::edit(
       let target : String = read(action, "target")
       self.require_move_allowed(id)
       require_unlocked(locked, target)
+      self.check_drop(FromTab(id), target, Center)
       check(workspace.move_tab(id, target, read(action, "index")))
     }
     "splitTab" => {
@@ -70,11 +71,13 @@ fn DispatchRequest::edit(
       self.require_move_allowed(id)
       require_unlocked(locked, target)
       self.require_split_allowed(Some(id), target)
+      let zone = read_edge(action)
+      self.check_drop(FromTab(id), target, zone)
       check(
         workspace.split_tab(
           id,
           target,
-          read_edge(action),
+          zone,
           read(action, "splitId"),
           read(action, "groupId"),
           read(action, "ratio"),
@@ -103,6 +106,7 @@ fn DispatchRequest::edit(
       require_unlocked(locked, source)
       require_unlocked(locked, target)
       self.require_group_movable(source)
+      self.check_drop(FromGroup(source), target, Center)
       check(workspace.merge_groups(source, target))
     }
     "swap" => {
@@ -121,11 +125,20 @@ fn DispatchRequest::edit(
     }
     "ratio" => {
       let id : String = read(action, "id")
-      require_split_unlocked(locked, workspace, id)
+      self.check_divider(id)
       check(workspace.resize_ratio(id, read(action, "ratio")))
     }
+    "equalizeSubtree" => {
+      let id : String = read(action, "id")
+      if workspace.find_node(id) is Some(node) {
+        self.check_equalize(node)
+      }
+      check(workspace.equalize_subtree(id))
+    }
     "equalize" => {
-      require_subtree_unlocked(locked, workspace, root_id)
+      if root_id is Some(id) && workspace.find_node(id) is Some(node) {
+        self.check_equalize(node)
+      }
       check(workspace.equalize())
     }
     _ => raise DispatchError("Unknown action: \{kind}.")

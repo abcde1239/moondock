@@ -53,21 +53,6 @@ fn require_tab_unlocked(
 }
 
 ///|
-fn require_subtree_unlocked(
-  locked : Map[String, Unit],
-  workspace : @dock.Workspace,
-  id : String?,
-) -> Unit raise DispatchError {
-  // Lock ancestry comes from the unpruned tree, including folded/closed groups.
-  if !locked.is_empty() &&
-    id is Some(id) &&
-    workspace.find_node(id) is Some(node) &&
-    find_group(node, (group, _) => locked.contains(group)) is Some(group) {
-    require_unlocked(locked, group)
-  }
-}
-
-///|
 fn require_split_unlocked(
   locked : Map[String, Unit],
   workspace : @dock.Workspace,

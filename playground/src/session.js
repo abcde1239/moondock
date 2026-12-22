@@ -77,10 +77,11 @@ export function createSession({ request, onChange = () => {} }) {
     // An edit can prune a group. Keep only policies that still have a source node.
     const policy = retainPolicy(index.groups, candidate);
     const maximizedGroup = !exitMaximized && visibleGroup(result, state.maximizedGroup) ? state.maximizedGroup : null;
+    const dividerLocks = (candidate.dividerLocks ?? []).filter(id => index.splits.has(id));
     const next = {
-      ...snapshot(candidate), ...policy, workspace: result.workspace, hidden: result.hidden, layout: result, index, selected,
+      ...snapshot(candidate), dividerLocks, ...policy, workspace: result.workspace, hidden: result.hidden, layout: result, index, selected,
       metadata: metadataFor(index.tabs, candidate.metadata),
-      lockedSplits: ancestorLocks(index, policy.locked), maximizedGroup,
+      lockedSplits: new Set([...ancestorLocks(index, policy.locked), ...dividerLocks]), maximizedGroup,
     };
     if (restore === 'undo') publish(next, undo.slice(0, -1), bounded(redo, snapshot(state)));
     else if (restore === 'redo') publish(next, bounded(undo, snapshot(state)), redo.slice(0, -1));
@@ -183,6 +184,13 @@ export function createSession({ request, onChange = () => {} }) {
           selected: state.index.groups.get(command.source)?.active ?? state.selected,
           exitMaximized: true, requireTreeChange: true,
         });
+      case 'toggleDividerLock': {
+        if (!state.index.splits.has(id)) return failure('分隔条不存在。');
+        const locks = new Set(state.dividerLocks);
+        if (!locks.delete(id)) locks.add(id);
+        return commit(solve, { ...state, dividerLocks: [...locks] });
+      }
+      case 'equalizeSubtree':
       case 'ratio':
       case 'equalize':
         return commit(command, state, { exitMaximized: true, requireTreeChange: true });

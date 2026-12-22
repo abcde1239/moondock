@@ -132,3 +132,19 @@ pub fn Workspace::equalize(
   }
   Ok(Workspace::{ root: Some(updated), })
 }
+
+///|
+/// Reset only the requested split and its descendants, including hidden ones.
+pub fn Workspace::equalize_subtree(
+  self : Workspace,
+  id : String,
+) -> Result[Workspace, WorkspaceError] {
+  guard self.root is Some(root) && locate_workspace_node(root, id) is Some(node) else {
+    return Err(UnknownNode(id))
+  }
+  if node is Group(_, _, _) {
+    return Err(NotSplit(id))
+  }
+  guard equalize_workspace_node(node) is Some(updated) else { return Ok(self) }
+  Ok(Workspace::{ root: Some(replace_node(root, id, updated)), })
+}

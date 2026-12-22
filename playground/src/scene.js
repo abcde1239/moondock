@@ -105,8 +105,8 @@ export function createScene({ surface, scene, overlaysUI, dispatch, apply, openT
       divider.tabIndex = locked ? -1 : 0;
       divider.setAttribute('role', 'separator');
       if (locked) divider.setAttribute('aria-disabled', 'true');
-      divider.setAttribute('aria-label', `${axisName(item.axis)} ${id}，${locked ? '下游有锁定组' : '可用方向键调整'}`);
-      if (!locked) divider.title = '双击恢复 50% · 可用方向键调整';
+      divider.setAttribute('aria-label', `${axisName(item.axis)} ${id}，${locked ? '分隔条已锁定' : '可用方向键调整'}`);
+      if (!locked) divider.title = '双击行为可在分组与布局工具中设置 · 方向键调整';
       divider.setAttribute('aria-orientation', item.axis === 'horizontal' ? 'vertical' : 'horizontal');
       divider.setAttribute('aria-valuenow', String(Math.round(item.ratio / 100)));
       if (motion.draggedDivider === id) divider.classList.add('is-dragging');

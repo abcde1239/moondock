@@ -1,19 +1,19 @@
 import { $, element, option } from './dom.js';
 import { axisName, groupName } from './fixtures.js';
-import { sameJSON, tabMeta } from './metadata.js';
+import { DOCK_ZONES, sameJSON, tabMeta } from './metadata.js';
 import { tabIdentity } from './tab-labels.js';
 import { groupLocked, hasOpenTabs, int, visibilityLabel } from './model.js';
 
 const RATIO_MAX = 10000;
 const ZONES = new Set(['left', 'right', 'top', 'bottom']);
-const FLAGS = ['dirty', 'pinned', 'closable', 'movable', 'splittable'];
+const FLAGS = ['dirty', 'pinned', 'closable', 'movable', 'splittable', 'groupMovable', 'acceptsDrop'];
 const groupSelects = ['move-target', 'split-target', 'merge-source', 'merge-target'];
 const eventNames = new Map(Object.entries({
   added: '新增', removed: '移除', moved: '移动', closed: '关闭', reopened: '重开',
   activated: '激活', selection: '选择', metadata: '属性变更', resized: '尺寸调整', layout: '布局变更',
 }));
 const actionNames = new Map(Object.entries({
-  dockTo: '指定位置停靠', move: '直接移动', splitTab: '拆出标签', splitGroup: '新建组', merge: '合并组', ratio: '设置比例', equalize: '全局均分',
+  toggleDividerLock: '分隔条锁定', equalizeSubtree: '均分子树', dockTo: '指定位置停靠', move: '直接移动', splitTab: '拆出标签', splitGroup: '新建组', merge: '合并组', ratio: '设置比例', equalize: '全局均分',
   metadata: '编辑属性', undo: '撤销', redo: '重做', add: '新增标签', remove: '移除标签', select: '选择标签',
   close: '关闭标签', reopen: '重开标签', activate: '激活标签', drag: '拖动分隔条', dock: '拖动停靠',
   load: '加载预设', builtin: '内置预设', reset: '重置', import: '导入', viewport: '视口',
@@ -90,9 +90,9 @@ export function createWorkspaceTools({ getState, previewRequest, apply, setStatu
     const mergeIssue = !mergeGroup || mergeSource === mergeTarget ? '请选择不同的来源组和目标组。'
       : groupLocked(state, mergeSource) ? '来源组已锁定。' : targetIssue(state, mergeTarget) ||
         (mergeGroup.tabs.some(({ id }) => !tabMeta(state, id).movable) ? '来源组包含不可移动的标签。' : '');
-    const ratioIssue = !split ? '请选择分隔条。' : state.lockedSplits.has(split.id) ? '该分隔条下方有锁定组。' : '';
+    const ratioIssue = !split ? '请选择分隔条。' : state.lockedSplits.has(split.id) ? '该分隔条或其下方分组已锁定。' : '';
     const equalizeIssue = !state.index.splits.size ? '当前没有分隔条。'
-      : state.locked.length ? '均分会影响已锁定的组，请先解锁。' : '';
+      : state.locked.length || state.dividerLocks.length ? '请先解除组或分隔条锁定。' : '';
     return { entry, maxIndex, moveIssue, splitIssue, splitSourceIssue, mergeIssue, ratioIssue, equalizeIssue, split };
   }
   function renderButtons(state) {
@@ -110,6 +110,9 @@ export function createWorkspaceTools({ getState, previewRequest, apply, setStatu
     enabled('merge-groups', info.mergeIssue);
     enabled('ratio-value', info.ratioIssue);
     enabled('apply-ratio', info.ratioIssue);
+    enabled('lock-divider', info.split ? '' : '请选择分隔条。');
+    $('lock-divider').textContent = state.dividerLocks.includes(info.split?.id) ? '解锁分隔条' : '锁定分隔条';
+    enabled('equalize-subtree', info.ratioIssue);
     enabled('equalize', info.equalizeIssue);
     const { entry } = info;
     $('workspace-tool-selection').textContent = entry
@@ -154,6 +157,8 @@ export function createWorkspaceTools({ getState, previewRequest, apply, setStatu
     $('meta-title').value = meta?.title ?? '';
     $('meta-icon').value = meta?.icon ?? '';
     $('meta-data').value = meta ? JSON.stringify(meta.data, null, 2) : '';
+    $('blocked-targets').value = meta?.blockedTargets.join('\n') ?? '';
+    for (const zone of DOCK_ZONES) $(`zone-${zone}`).checked = meta?.zones.includes(zone) ?? false;
     for (const key of FLAGS) $(`meta-${key}`).checked = meta?.[key] ?? false;
     feedback(metaStatus);
   }
@@ -258,6 +263,13 @@ export function createWorkspaceTools({ getState, previewRequest, apply, setStatu
     if (!int(ratio, 0, RATIO_MAX)) return localError('比例必须是 0–10000 的整数。');
     submit({ type: 'ratio', id: split.id, ratio }, '设置比例', `已将首侧比例设为 ${ratio} 基点。`);
   });
+  $('lock-divider').addEventListener('click', () => {
+    const id = $('ratio-split').value;
+    submit({ type: 'toggleDividerLock', id }, '更新锁定', '已更新分隔条锁定。');
+  });
+  $('equalize-subtree').addEventListener('click', () => {
+    submit({ type: 'equalizeSubtree', id: $('ratio-split').value }, '均分子树', '已均分所选分隔条及其下方的布局。');
+  });
   $('equalize').addEventListener('click', () => {
     const { equalizeIssue } = available(getState());
     if (equalizeIssue) return localError(equalizeIssue);
@@ -271,6 +283,8 @@ export function createWorkspaceTools({ getState, previewRequest, apply, setStatu
     try { data = JSON.parse($('meta-data').value.trim() || 'null'); }
     catch { return localError('数据必须是有效 JSON，例如 null、{"key": 1} 或 [1, 2]。', metaStatus); }
     const values = { title: $('meta-title').value, icon: $('meta-icon').value, data };
+    values.zones = DOCK_ZONES.filter(zone => $(`zone-${zone}`).checked);
+    values.blockedTargets = $('blocked-targets').value.split('\n').filter(Boolean);
     for (const key of FLAGS) values[key] = $(`meta-${key}`).checked;
     const before = tabMeta(state, id);
     const patch = Object.fromEntries(Object.entries(values).filter(([key, value]) => !sameJSON(before[key], value)));

@@ -4,6 +4,10 @@ priv struct TabPermissions {
   movable : Bool
   splittable : Bool
   pinned : Bool
+  group_movable : Bool
+  accepts_drop : Bool
+  zones : Array[String]
+  blocked_targets : Array[String]
 }
 
 ///|
@@ -32,7 +36,28 @@ fn read_permissions(
   if fields.get("permissions") is Some(value) {
     for id, entry in object_fields(value, "permissions") {
       let entry = object_fields(entry, "permissions.\{id}")
+      let all = ["left", "right", "top", "bottom", "center"]
+      let zones : Array[String] = if entry.contains("zones") {
+        read(entry, "zones")
+      } else {
+        all
+      }
+      if zones.any(z => !all.contains(z)) {
+        raise DispatchError("Invalid permissions.zones")
+      }
+      let blocked_targets : Array[String] = if entry.contains("blockedTargets") {
+        read(entry, "blockedTargets")
+      } else {
+        []
+      }
+      if blocked_targets.contains("") {
+        raise DispatchError("Invalid permissions.blockedTargets")
+      }
       permissions[id] = {
+        zones,
+        blocked_targets,
+        group_movable: permission_flag(entry, id, "groupMovable", true),
+        accepts_drop: permission_flag(entry, id, "acceptsDrop", true),
         closable: permission_flag(entry, id, "closable", true),
         movable: permission_flag(entry, id, "movable", true),
         splittable: permission_flag(entry, id, "splittable", true),
@@ -100,6 +125,9 @@ fn DispatchRequest::require_group_movable(
     self.workspace.find_node(group) is Some(Group(_, tabs, _)) {
     for tab in tabs {
       require_movable(self.permissions, tab.id)
+      if self.permissions.get(tab.id) is Some(p) && !p.group_movable {
+        raise DispatchError("Group movement disabled by \{tab.id}.")
+      }
     }
   }
 }

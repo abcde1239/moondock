@@ -15,7 +15,7 @@ fn[T] check(result : Result[T, @dock.WorkspaceError]) -> T raise DispatchError {
 ///|
 fn dispatch_request(input : String) -> Json raise {
   let request = decode_request(input)
-  let { workspace, locked, viewport, action, .. } = request
+  let { workspace, viewport, action, .. } = request
   let kind : String = read(action, "type")
   let updated = match kind {
     "previewTo" | "dockTo" => return request.explicit_dock(kind == "previewTo")
@@ -23,7 +23,7 @@ fn dispatch_request(input : String) -> Json raise {
     "drag" => {
       let id : String = read(action, "id")
       let delta : Int32 = read(action, "delta")
-      require_split_unlocked(locked, workspace, id)
+      request.check_divider(id)
       let view = viewport.project(workspace)
       let (_, snapshot) = view
       let ratio = check(snapshot.drag_ratio(id, delta))

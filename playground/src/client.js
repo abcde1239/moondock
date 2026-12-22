@@ -6,8 +6,8 @@ function wirePermissions(metadata) {
   const entries = Object.entries(metadata ?? {});
   if (entries.length === 0) return undefined;
   return Object.fromEntries(entries.map(([id, {
-    closable = true, movable = true, splittable = true, pinned = false,
-  }]) => [id, { closable, movable, splittable, pinned }]));
+    zones, blockedTargets, groupMovable, acceptsDrop, closable = true, movable = true, splittable = true, pinned = false,
+  }]) => [id, { zones, blockedTargets, groupMovable, acceptsDrop, closable, movable, splittable, pinned }]));
 }
 
 // Keep the JSON protocol at this boundary; tests can inject a synchronous transport.
@@ -18,7 +18,7 @@ export function createClient(dispatch) {
         workspace: candidate.workspace, width: candidate.width, height: candidate.height,
         divider: DIVIDER, priorities: candidate.priorities,
         manual: [...new Set([...candidate.manual, ...Object.keys(candidate.overlays)])],
-        sizing: candidate.sizing, locked: candidate.locked, previous: candidate.hidden,
+        sizing: candidate.sizing, locked: candidate.locked, dividerLocks: candidate.dividerLocks, previous: candidate.hidden,
         permissions: wirePermissions(candidate.metadata), action,
       })));
       if (!object(result)) throw new Error('引擎返回了无效响应。');

@@ -237,7 +237,19 @@
                   <label><input id="meta-closable" type="checkbox">可关闭</label>
                   <label><input id="meta-movable" type="checkbox">可移动</label>
                   <label><input id="meta-splittable" type="checkbox">可拆出</label>
+                  <label><input id="meta-groupMovable" type="checkbox">可随整组移动</label>
+                  <label><input id="meta-acceptsDrop" type="checkbox">所在组接收移入</label>
                 </div>
+                <p class="policy-note">允许停靠方向 · 整组移动需所有标签允许</p>
+                <div class="meta-flags">
+                  <label><input id="zone-left" type="checkbox">左</label>
+                  <label><input id="zone-right" type="checkbox">右</label>
+                  <label><input id="zone-top" type="checkbox">上</label>
+                  <label><input id="zone-bottom" type="checkbox">下</label>
+                  <label><input id="zone-center" type="checkbox">合并</label>
+                </div>
+                <label>禁止合并到（组 ID，每行一个）<textarea id="blocked-targets" rows="2"></textarea></label>
+                <p class="policy-note">移入限制不影响组内排序。</p>
                 <button id="apply-metadata" type="submit" class="button-accent">应用属性</button>
               </fieldset>
               <p id="metadata-status" class="workspace-status" role="status"></p>
@@ -297,7 +309,12 @@
                   <label>分隔条<select id="ratio-split" disabled></select></label>
                   <label>首侧比例（0–10000）<input id="ratio-value" type="number" min="0" max="10000" step="1" required disabled></label>
                 </div>
-                <p class="policy-note">5000 = 50%。实际尺寸仍受组尺寸与可用空间约束。</p>
+                <p class="policy-note">5000 = 50%。锁定只保护分隔比例，不固定像素尺寸。</p>
+                <div class="workspace-grid">
+                  <label>拖动步长（px）<input id="drag-step" type="number" min="1" max="100" value="1"></label>
+                  <label>双击分隔条<select id="divider-double"><option value="ratio">恢复 50%</option><option value="equalizeSubtree">均分子树</option><option value="none">无操作</option></select></label>
+                </div>
+                <div class="workspace-actions"><button id="lock-divider" type="button">锁定分隔条</button><button id="equalize-subtree" type="button">均分子树</button></div>
                 <div class="workspace-actions"><button id="apply-ratio" type="submit" disabled>应用比例</button><button id="equalize" type="button" disabled>全局均分</button></div>
               </form>
               <p id="workspace-tools-status" class="workspace-status" role="status"></p>

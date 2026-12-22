@@ -165,3 +165,64 @@ test "explicit docking rejects self, reserved IDs, invalid indexes and impossibl
   )
   assert_eq(ws.save_json(), original)
 }
+
+///|
+test "subtree equalization leaves ancestors and closed slots unchanged" {
+  let ws = dock_ok(target_fixture().resize_ratio("inner", 7400))
+  let next = dock_ok(ws.equalize_subtree("inner"))
+  assert_true(
+    next.find_node("root")
+    is Some(Split(_, _, 2500, _, Split(_, _, 5000, _, _))),
+  )
+  assert_true(ws.find_node("inner") is Some(Split(_, _, 7400, _, _)))
+  assert_true(next.find_tab("old") is Some({ closed: true, .. }))
+  assert_true(ws.equalize_subtree("tools") is Err(NotSplit("tools")))
+  assert_true(ws.equalize_subtree("gone") is Err(UnknownNode("gone")))
+}
+
+///|
+test "repeated nested group docks round trip with matching nonoverlapping geometry" {
+  let mut ws = target_fixture()
+  let size : @moondock.Size = { width: 924, height: 604, }
+  let zones : Array[@moondock.DockZone] = [Left, Bottom, Right, Top]
+  for i in 0..<40 {
+    let group = ["tools", "editor", "files"][i % 3]
+    let plan = dock_ok(
+      ws.preview_dock_to(
+        FromGroup(group),
+        RootEdge(zones[i % 4], "dock-\{i}", 4000),
+        size,
+        divider=4,
+      ),
+    )
+    let next = plan.commit()
+    guard @moondock.Workspace::load_json(next.save_json()) is Ok(restored) else {
+      fail("invalid JSON")
+    }
+    ws = restored
+    let rects = dock_ok(ws.solve(size, divider=4))
+    assert_eq(rects[["shell", "e", "f"][i % 3]], plan.rect())
+    assert_eq(rects.length(), 3)
+    for id, a in rects {
+      assert_true(
+        a.width > 0 &&
+        a.height > 0 &&
+        a.x >= 0 &&
+        a.y >= 0 &&
+        a.x + a.width <= size.width &&
+        a.y + a.height <= size.height,
+      )
+      for other, b in rects {
+        if id != other {
+          assert_true(
+            a.x + a.width <= b.x ||
+            b.x + b.width <= a.x ||
+            a.y + a.height <= b.y ||
+            b.y + b.height <= a.y,
+          )
+        }
+      }
+    }
+    assert_true(ws.find_tab("old") is Some({ closed: true, .. }))
+  }
+}
