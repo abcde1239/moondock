@@ -35,7 +35,7 @@ before(async () => {
       const folder = relative.startsWith('dist/web/') ? 'packages/web' : relative.startsWith('dist/examples/') ? 'examples' : null;
       const base = folder ? await realpath(resolve(publicRoot, '..', folder)) : publicRoot;
       const path = folder ? relative.split('/').slice(2).join('/') : relative;
-      const file = relative === 'engine.js' ? null : await realpath(resolve(base, path));
+      const file = (relative === 'engine.js' || relative === 'dist/web/engine.js') ? null : await realpath(resolve(base, path));
       if (file && !file.startsWith(base + sep)) throw new Error('Outside playground');
       const body = file ? await readFile(file) : bridge;
       response.writeHead(200, { 'Content-Type': `${format}; charset=utf-8`, 'Cache-Control': 'no-store' });
@@ -398,6 +398,33 @@ smoke('the tab chooser distinguishes a custom 终端 from the built-in terminal 
 });
 
 registerSdk(smoke);
+
+smoke('Quickstart: real container resize, two drafts, close and reopen', async page => {
+  await page.setViewportSize({ width: 375, height: 740 });
+  await page.goto(new URL('dist/examples/minimal/index.html', page.url()).href);
+  const draft = page.locator('#draft-welcome');
+  await draft.fill('first draft');
+  const original = await draft.elementHandle();
+  const guide = page.locator('[data-panel="outline"]');
+  assert.equal(await guide.count(), 0);
+  await page.click('[data-tab="checklist"]');
+  await page.fill('#draft-checklist', 'second draft');
+  await page.setViewportSize({ width: 1024, height: 740 });
+  await guide.waitFor();
+  await page.click('[data-tab="welcome"]');
+  assert.equal(await draft.inputValue(), 'first draft');
+  assert.ok(await draft.evaluate((el, prev) => el === prev, original));
+  await page.click('#toggle-width');
+  await guide.waitFor({ state: 'detached' });
+  await page.click('[data-group="main"] .md-close');
+  assert.equal(await page.inputValue('#draft-checklist'), 'second draft');
+  await page.click('#reopen-welcome');
+  assert.equal(await draft.inputValue(), 'first draft');
+  assert.ok(await draft.evaluate((el, prev) => el !== prev, original));
+  await page.click('#toggle-width');
+  await guide.waitFor();
+  assert.ok(await page.locator('#error').isHidden());
+});
 registerWorkspaceTools(smoke);
 registerTabStrip(smoke);
 registerDockDrag(smoke);

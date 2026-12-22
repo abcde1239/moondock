@@ -95,6 +95,14 @@ try {
     foreach ($command in @('main', 'workspace')) {
         Invoke-Step "CLI ($command)" $runCore { Invoke-Moon @('run', "src/cmd/$command") }
     }
+    Invoke-Step 'External MoonBit consumer' $runCore {
+        # Test the same relative workspace layout as the quickstart, without copying build caches.
+        $consumer = Join-Path $module 'examples/moonbit'
+        New-Item -ItemType Directory -Path $consumer -Force | Out-Null
+        Copy-Item -LiteralPath @('examples/moonbit/moon.mod', 'examples/moonbit/moon.work', 'examples/moonbit/main') -Destination $consumer -Recurse
+        Invoke-Native moon @('-C', $consumer, 'check', '--deny-warn', 'main')
+        Invoke-Native moon @('-C', $consumer, 'test', 'main')
+    }
     Invoke-Step 'Workspace benchmark build' $runCore { Invoke-Moon @('bench', '--build-only', '--release', 'src/bench') }
     Invoke-Step 'Workspace benchmark execution' ($runCore -and $Bench) {
         Invoke-Moon @('bench', '--release', 'src/bench')

@@ -1,7 +1,7 @@
 import { createController, DockError } from './controller.js';
 import { cloneJSON } from './metadata.js';
 import { fit } from './float-geometry.js';
-import { bindGestures } from './interaction.js';
+import { bindGestures, revealTab } from './interaction.js';
 export { DockError };
 export { createHost } from './adapter.js';
 
@@ -14,8 +14,11 @@ export function createWorkspace(options) {
 
 export function createDock(input) {
   const { container, renderTab, emptyText = 'No open panels', ...options } = input ?? {};
-  if (container?.nodeType !== 1 || !container.ownerDocument || typeof emptyText !== 'string' ||
-      (renderTab !== undefined && typeof renderTab !== 'function')) throw new DockError('INVALID', 'Invalid dock options');
+  if (container?.nodeType !== 1 || !container.ownerDocument) {
+    throw new DockError('INVALID', 'Expected a container element; check the selector and run after the DOM is ready');
+  }
+  if (typeof emptyText !== 'string') throw new DockError('INVALID', 'emptyText must be a string');
+  if (renderTab !== undefined && typeof renderTab !== 'function') throw new DockError('INVALID', 'renderTab must be a function');
   const doc = container.ownerDocument;
   const el = (tag, cls, text) => {
     const node = doc.createElement(tag);
@@ -56,6 +59,7 @@ export function createDock(input) {
     root.querySelector(':scope > .md-menu')?.remove();
     const old = new Map([...root.querySelectorAll(':scope > .md-group')].map(n => [n.dataset.group, n]));
     const visible = new Set();
+    const tabStrips = [];
     for (const [id, panel] of mounted) {
       if (reset === true || (reset && reset.has(id)) || !index.tabs.has(id) || index.tabs.get(id).item.closed || panel.component !== saved.panels[id].component) release(id, panel);
     }
@@ -73,10 +77,15 @@ export function createDock(input) {
       place(box, rect);
       if (!box.isConnected) root.append(box);
       if (!resizeOnly || !box.firstChild) {
+        const previousBar = box.firstElementChild;
+        const focused = previousBar?.contains(doc.activeElement) ? doc.activeElement : null;
+        const focusedTab = focused?.closest('.md-tab');
         const bar = el('div', 'md-tabs');
+        const strip = el('div', 'md-tab-strip');
         const grip = el('span', 'md-grip', '⠿');
         grip.title = 'Drag group';
-        bar.append(grip);
+        bar.append(grip, strip);
+        let tabToFocus;
         for (const tab of node.tabs) {
           if (tab.closed) continue;
           const spec = saved.panels[tab.id];
@@ -85,15 +94,23 @@ export function createDock(input) {
           button.setAttribute('aria-pressed', String(id === tab.id));
           button.title = spec.title;
           if (renderTab) safe(() => renderTab(button, { id: tab.id, ...structuredClone(spec) }));
-          bar.append(button);
+          strip.append(button);
+          if (focusedTab && (focusedTab.getAttribute('aria-pressed') === 'true' ? tab.id === id : tab.id === focusedTab.dataset.tab)) {
+            tabToFocus = button;
+          }
         }
         const toggle = el('button', 'md-float-toggle', floating ? '↙' : '↗');
         toggle.title = floating ? 'Dock group' : 'Float group';
         const close = el('button', 'md-close', '×');
         close.setAttribute('aria-label', `Close ${model.title}`);
         bar.append(toggle, close);
-        if (box.firstChild) box.firstChild.replaceWith(bar); else box.append(bar);
+        if (previousBar) previousBar.replaceWith(bar); else box.append(bar);
+        if (focusedTab) (tabToFocus ?? strip.querySelector('.md-tab[aria-pressed="true"]'))?.focus({ preventScroll: true });
+        else if (focused === previousBar?.querySelector('.md-float-toggle')) toggle.focus({ preventScroll: true });
+        else if (focused === previousBar?.querySelector('.md-close')) close.focus({ preventScroll: true });
       }
+      const strip = box.firstElementChild.querySelector('.md-tab-strip');
+      if (strip.childElementCount > 1) tabStrips.push(strip);
       let panel = mounted.get(id);
       if (box.lastChild !== box.firstChild && box.lastChild !== panel?.body) box.lastChild.remove();
       if (!panel) {
@@ -137,6 +154,11 @@ export function createDock(input) {
       if (d.parentNode !== root) root.append(d);
     }
     for (const stale of dividers.values()) stale.remove();
+    // Defer geometry reads until all group and divider writes are done.
+    for (const strip of tabStrips) {
+      const focusedTab = strip.contains(doc.activeElement) ? doc.activeElement.closest('.md-tab') : null;
+      revealTab(strip, focusedTab ?? strip.querySelector('.md-tab[aria-pressed="true"]'));
+    }
   }
   function cleanup() {
     observer?.disconnect(); gestures?.dispose();

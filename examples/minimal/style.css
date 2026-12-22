@@ -1,0 +1,50 @@
+:root {
+  font: 16px/1.55 system-ui, sans-serif;
+  color: #192c32;
+  background: #f1f5f3;
+}
+body { margin: 0; }
+main { max-width: 62rem; margin: 0 auto; padding: clamp(1rem, 4vw, 3rem); }
+header { margin-bottom: 1.25rem; }
+header p { margin: .4rem 0 0; color: #465a60; }
+.eyebrow { font-size: .82rem; font-weight: 700; letter-spacing: .08em; color: #17655f; }
+h1 { margin: .15rem 0; font-size: clamp(1.75rem, 5vw, 2.75rem); }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: .65rem; margin-bottom: .75rem; }
+.actions button {
+  font: inherit;
+  font-size: .9rem;
+  padding: .4rem .8rem;
+  color: #164c47;
+  background: white;
+  border: 1px solid #9ebbb5;
+  border-radius: .45rem;
+  cursor: pointer;
+}
+.actions button[aria-pressed="true"] { color: white; background: #17655f; }
+.actions button:disabled { opacity: .55; cursor: default; }
+#status { font-size: .85rem; color: #465a60; }
+#error { padding: .65rem .8rem; color: #8a2424; background: #ffefec; border-radius: .45rem; }
+#dock {
+  box-sizing: border-box;
+  width: 100%;
+  height: clamp(15rem, 56vh, 32rem);
+  overflow: hidden;
+  border: 1px solid #a9bcb8;
+  border-radius: .75rem;
+}
+#dock.is-narrow { max-width: 320px; }
+#dock .md-panel { display: flex; flex-direction: column; padding: .75rem; }
+#dock textarea {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 0;
+  flex: 1;
+  padding: .55rem;
+  resize: none;
+  border: 1px solid #c7d5d3;
+  border-radius: .35rem;
+  color: inherit;
+  background: #f7faf9;
+  font: inherit;
+}
+.guide { margin: 0; padding: .6rem; border-inline-start: 3px solid #358779; background: #ebf6f2; }

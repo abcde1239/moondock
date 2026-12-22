@@ -1,12 +1,28 @@
 <!doctype html>
 <html lang="zh-CN">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>MoonDock · 最小工作区</title>
-<link rel="stylesheet" href="../../web/style.css">
-<link rel="stylesheet" href="../shared.css">
-<header><h1>MoonDock / 最小工作区</h1></header>
-<div id="dock"></div>
-<output role="status"></output>
-<script type="module" src="./main.js"></script>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MoonDock · 发布便笺</title>
+  <link rel="stylesheet" href="../../web/style.css">
+  <link rel="stylesheet" href="./style.css">
+</head>
+<body>
+  <main>
+    <header>
+      <p class="eyebrow">MoonDock / 最小工作区</p>
+      <h1>发布便笺</h1>
+      <p>在同一组里写发布摘要和验收清单。把右侧「发布提示」标签拖到便笺中央，即可合并到同一组。</p>
+    </header>
+    <div class="actions">
+      <button id="toggle-width" type="button" aria-controls="dock" aria-pressed="false" disabled>窄容器</button>
+      <button id="reopen-welcome" type="button" hidden>重开发布摘要</button>
+      <button id="reopen-checklist" type="button" hidden>重开验收清单</button>
+      <output id="status" role="status">正在加载工作区…</output>
+    </div>
+    <p id="error" role="alert" hidden></p>
+    <section id="dock" aria-label="发布便笺工作区"></section>
+  </main>
+  <script type="module" src="./main.js"></script>
+</body>
 </html>

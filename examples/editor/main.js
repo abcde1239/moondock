@@ -1,5 +1,5 @@
 import { createDock } from '../../web/index.js';
-import { dispatch } from '../../../engine.js';
+import { dispatch } from '../../web/engine.js';
 
 const status = document.querySelector('output');
 const dock = createDock({ container: document.querySelector('#dock'), dispatch,

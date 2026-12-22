@@ -48,10 +48,11 @@ function changes(before, after, action) {
 
 export function createController({ dispatch, width = 960, height = 600, divider = 6, theme = 'dark', historyLimit = 50,
   onError = console.error, render = () => {}, capture = () => {}, cleanup = () => {} }) {
-  if (typeof dispatch !== 'function' || !int(historyLimit, 0, 1000) || typeof onError !== 'function' ||
-      !int(width, 1, 2147483647) || !int(height, 1, 2147483647) || !int(divider, 1, 32) || !['light', 'dark'].includes(theme)) {
-    throw new DockError('INVALID', 'Invalid workspace options');
-  }
+  if (typeof dispatch !== 'function') throw new DockError('INVALID', 'Expected dispatch from engine.js; pass { dispatch }');
+  if (typeof onError !== 'function') throw new DockError('INVALID', 'onError must be a function');
+  if (!int(historyLimit, 0, 1000)) throw new DockError('INVALID', 'historyLimit must be an integer from 0 to 1000');
+  if (!int(divider, 1, 32)) throw new DockError('INVALID', 'divider must be an integer from 1 to 32 pixels');
+  if (!['light', 'dark'].includes(theme)) throw new DockError('INVALID', 'theme must be light or dark');
   const request = createClient(dispatch, { immutableLayout: true }), registry = new Map(), listeners = new Set(), past = [], future = [];
   let busy = false, disposed = false;
   function report(error) { try { onError(error); } catch { /* diagnostic hooks never abort commits */ } }
@@ -65,7 +66,9 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     } finally { busy = false; }
   }
   function project(doc, action = solve, previous = [], viewport = { width, height }, patchRatio) {
-    check(int(viewport.width, 1, 2147483647) && int(viewport.height, 1, 2147483647), 'Invalid viewport');
+    if (!int(viewport.width, 1, 2147483647) || !int(viewport.height, 1, 2147483647)) {
+      throw new DockError('INVALID', 'Viewport width and height must be positive 32-bit integers in pixels');
+    }
     const p = doc.policies;
     const result = request({ ...action, diagnostics: true }, { ...viewport, ...p, patchRatio, workspace: doc.layout, manual: [], hidden: previous,
       metadata: p.permissions, overlays: doc.floating, divider: doc.preferences.divider });
@@ -88,7 +91,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
         if (panels === doc.panels) panels = { ...panels };
         panels[id] = { ...panels[id], data };
       });
-    } catch (error) { throw new DockError('SAVE', 'Panel save failed', error); }
+    } catch (error) { throw new DockError('SAVE', 'Panel save failed; check that save() returns synchronous JSON data', error); }
     return panels === doc.panels ? doc : { ...doc, panels };
   }
   function draw(reset = false) {
@@ -122,7 +125,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     let action = command;
     if (type === 'add' || type === 'splitGroup') {
       check(!Object.hasOwn(doc.panels, id), `Duplicate panel: ${id}`);
-      check(registry.has(command.component), `Unknown component: ${command.component}`);
+      check(registry.has(command.component), `Unknown component: ${command.component}. Call registerPanel before adding a panel.`);
       doc.panels = { ...doc.panels, [id]: panelDefinition(command) };
       const { component, title, data, ...fields } = command;
       action = { width: 120, height: 80, group: 'main', ratio: 5000, ...fields };

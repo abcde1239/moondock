@@ -281,3 +281,15 @@ test('SDK projection reuse respects hysteresis, failed solves and public snapsho
   assert.equal(calls, count + 2);
   assert.equal(w.layout().width, 320);
 });
+
+test('SDK onboarding errors identify the missing dependency or invalid option', () => {
+  for (const [options, hint] of [[{ dispatch: undefined }, /engine\.js/], [{ divider: 0 }, /divider/],
+    [{ width: 0 }, /width/], [{ historyLimit: -1 }, /historyLimit/], [{ theme: 'blue' }, /theme/]]) {
+    assert.throws(() => createWorkspace({ dispatch, ...options }), { code: 'INVALID', message: hint });
+  }
+  const dock = createWorkspace({ dispatch });
+  assert.throws(() => dock.addPanel(add('a')), { code: 'INVALID', message: /registerPanel/ });
+  dock.registerPanel('text', { mount() {} });
+  assert.ok(dock.addPanel(add('a')));
+  dock.dispose();
+});

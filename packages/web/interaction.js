@@ -1,5 +1,13 @@
 import { fit, adjust, snap } from './float-geometry.js';
 
+export function revealTab(strip, button) {
+  if (!button || strip.childElementCount < 2 || strip.scrollWidth <= strip.clientWidth) return;
+  const bounds = strip.getBoundingClientRect(), tab = button.getBoundingClientRect();
+  // Do not scroll the group, the workspace or the embedding page.
+  if (tab.left < bounds.left) strip.scrollLeft += tab.left - bounds.left;
+  else if (tab.right > bounds.right) strip.scrollLeft += tab.right - bounds.right;
+}
+
 export function bindGestures({ root, api, safe, el, place, state, raise }) {
   const abort = new AbortController();
   const on = (node, type, fn) => node.addEventListener(type, fn, { signal: abort.signal });
@@ -61,10 +69,14 @@ export function bindGestures({ root, api, safe, el, place, state, raise }) {
       apply({ type: 'drag', id, delta: direction * (e.shiftKey ? 1 : 12) });
       [...root.querySelectorAll('.md-divider')].find(d => d.dataset.split === id)?.focus();
     } else {
-      const tabs = [...tab.parentNode.querySelectorAll('.md-tab')];
+      const tabs = [...tab.closest('.md-tab-strip').querySelectorAll('.md-tab')];
       const id = tabs.at((tabs.indexOf(tab) + direction + tabs.length) % tabs.length).dataset.tab;
       apply({ type: 'activate', id });
-      [...root.querySelectorAll('.md-tab')].find(t => t.dataset.tab === id)?.focus();
+      const next = [...root.querySelectorAll('.md-tab')].find(t => t.dataset.tab === id);
+      if (next) {
+        next.focus({ preventScroll: true });
+        revealTab(next.closest('.md-tab-strip'), next);
+      }
     }
   });
   on(root, 'pointerdown', e => {
