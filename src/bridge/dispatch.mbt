@@ -36,7 +36,16 @@ fn dispatch_action(request : DispatchRequest) -> Json raise {
     "previewTo" | "dockTo" => return request.explicit_dock(kind == "previewTo")
     "transfer" => return request.transfer()
     "floatEdit" => request.float_edit()
-    "solve" => workspace
+    "solve" =>
+      if action.get("geometryOnly") is Some(True) {
+        return response(
+          workspace,
+          viewport.project(workspace),
+          geometry_only=true,
+        )
+      } else {
+        workspace
+      }
     "drag" => {
       let id : String = read(action, "id")
       let delta : Int32 = read(action, "delta")

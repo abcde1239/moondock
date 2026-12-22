@@ -239,3 +239,17 @@ test "policy diagnostics are opt-in and never decorate unrelated engine errors" 
   req["action"] = { "type": "bad", "diagnostics": true }
   assert_eq(Json::object(send(req)), { "error": "Unknown action: bad." })
 }
+
+///|
+test "compact solve omits only the unchanged tree and cannot suppress edit results" {
+  let req = request(fixture(), 190)
+  let full = send(req)
+  req["action"] = { "type": "solve", "geometryOnly": true }
+  full.remove("workspace")
+  full["geometryOnly"] = @json.to_json(true)
+  assert_eq(send(req), full)
+  req["action"] = { "type": "close", "id": "explorer", "geometryOnly": true }
+  let result = send(req)
+  assert_true(result.contains("workspace"))
+  assert_false(result.contains("geometryOnly"))
+}

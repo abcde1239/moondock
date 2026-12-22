@@ -48,33 +48,35 @@ export function diffEvents(before, after, action, { explicitPositions = false } 
       !sameJSON(before.overlays, after.overlays)) emit('layout');
     return events;
   }
-  const from = tabPositions(oldIndex, newIndex), to = tabPositions(newIndex, oldIndex);
-  for (const [id, { group }] of oldIndex.tabs) {
-    if (!newIndex.tabs.has(id)) structural('removed', { id, group: group.id });
-  }
-  for (const [id, { item, group }] of newIndex.tabs) {
-    const old = oldIndex.tabs.get(id);
-    if (!old) structural('added', { id, group: group.id });
-    else {
-      if (old.item.closed !== item.closed) structural(item.closed ? 'closed' : 'reopened', { id, group: group.id });
-      if (old.group.id !== group.id || from.get(id).rank !== to.get(id).rank) {
-        const a = from.get(id), b = to.get(id);
-        structural('moved', {
-          id, source: old.group.id, target: group.id, fromIndex: a.slot, index: b.slot,
-          ...(explicitPositions ? { fromSlot: a.slot, slot: b.slot, fromOpenIndex: a.open, openIndex: b.open } : {}),
-        });
-      }
-      resized('tab', id, sizeOf(old.item), sizeOf(item));
+  if (oldIndex !== newIndex || before.metadata !== after.metadata) {
+    const from = tabPositions(oldIndex, newIndex), to = tabPositions(newIndex, oldIndex);
+    for (const [id, { group }] of oldIndex.tabs) {
+      if (!newIndex.tabs.has(id)) structural('removed', { id, group: group.id });
     }
-    if (!sameJSON(tabMeta(before, id), tabMeta(after, id))) emit('metadata', { id });
-  }
-  for (const [group, { active }] of newIndex.groups) {
-    const previous = oldIndex.groups.get(group)?.active ?? null;
-    if (active !== null && previous !== active) emit('activated', { id: active, group, previous });
-  }
-  for (const [id, { ratio }] of newIndex.splits) {
-    const old = oldIndex.splits.get(id);
-    if (old) resized('split', id, old.ratio, ratio);
+    for (const [id, { item, group }] of newIndex.tabs) {
+      const old = oldIndex.tabs.get(id);
+      if (!old) structural('added', { id, group: group.id });
+      else {
+        if (old.item.closed !== item.closed) structural(item.closed ? 'closed' : 'reopened', { id, group: group.id });
+        if (old.group.id !== group.id || from.get(id).rank !== to.get(id).rank) {
+          const a = from.get(id), b = to.get(id);
+          structural('moved', {
+            id, source: old.group.id, target: group.id, fromIndex: a.slot, index: b.slot,
+            ...(explicitPositions ? { fromSlot: a.slot, slot: b.slot, fromOpenIndex: a.open, openIndex: b.open } : {}),
+          });
+        }
+        resized('tab', id, sizeOf(old.item), sizeOf(item));
+      }
+      if (!sameJSON(tabMeta(before, id), tabMeta(after, id))) emit('metadata', { id });
+    }
+    for (const [group, { active }] of newIndex.groups) {
+      const previous = oldIndex.groups.get(group)?.active ?? null;
+      if (active !== null && previous !== active) emit('activated', { id: active, group, previous });
+    }
+    for (const [id, { ratio }] of newIndex.splits) {
+      const old = oldIndex.splits.get(id);
+      if (old) resized('split', id, old.ratio, ratio);
+    }
   }
   for (const [id, rect] of Object.entries(after.layout?.groups ?? {})) {
     const old = before.layout?.groups;
@@ -85,7 +87,7 @@ export function diffEvents(before, after, action, { explicitPositions = false } 
   }
   resized('viewport', null, sizeOf(before), sizeOf(after));
   if (before.selected !== after.selected) emit('selection', { id: after.selected, previous: before.selected });
-  if (layoutChanged || !sameJSON(topology(before), topology(after)) ||
+  if (layoutChanged || (oldIndex !== newIndex && !sameJSON(topology(before), topology(after))) ||
     !sameJSON(projection(before), projection(after)) || !sameJSON(before.overlays, after.overlays)) emit('layout');
   return events;
 }

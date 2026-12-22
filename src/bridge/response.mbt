@@ -37,6 +37,7 @@ fn zone_name(zone : @dock.DockZone) -> String {
 fn response(
   workspace : @dock.Workspace,
   view : (@dock.Adapted, @dock.LayoutSnapshot),
+  geometry_only~ : Bool = false,
   preview? : (@dock.Rect, @dock.DockZone),
 ) -> Json {
   let (adapted, snapshot) = view
@@ -45,13 +46,17 @@ fn response(
     restoration[id] = size_json(size)
   }
   let fields = {
-    "workspace": workspace.to_json_value(),
     "groups": rects_json(snapshot.groups),
     "dividers": rects_json(snapshot.dividers),
     "hidden": @json.to_json(adapted.hidden),
     "restoration": Json::object(restoration),
     "required": size_json(adapted.required),
     "minimum": size_json(adapted.minimum),
+  }
+  if geometry_only {
+    fields["geometryOnly"] = @json.to_json(true)
+  } else {
+    fields["workspace"] = workspace.to_json_value()
   }
   if preview is Some((rect, zone)) {
     fields["preview"] = rect_json(rect)

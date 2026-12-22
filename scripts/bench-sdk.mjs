@@ -3,8 +3,21 @@ import assert from 'node:assert/strict';
 import { dispatch } from '../playground/engine.js';
 import { createWorkspace } from '../packages/web/index.js';
 
-for (const count of [10, 50, 100, 500, 1000, 5000]) {
-  const dock = createWorkspace({ dispatch, width: 8192, height: 8192, historyLimit: 2 });
+function median(run, iterations = 9) {
+  const times = [];
+  for (let i = 0; i < iterations; i++) {
+    const start = performance.now();
+    run(i);
+    times.push(performance.now() - start);
+  }
+  return times.sort((a, b) => a - b)[Math.floor(iterations / 2)].toFixed(4);
+}
+
+// Optional isolated retention probe: node --expose-gc scripts/bench-sdk.mjs --heap
+const heap = process.argv.includes('--heap');
+if (heap && !global.gc) throw new Error('Run Node with --expose-gc for --heap');
+for (const count of heap ? [1000] : [10, 50, 100, 500, 1000, 5000]) {
+  const dock = createWorkspace({ dispatch, width: 8192, height: 8192, historyLimit: heap ? 32 : 2 });
   const document = dock.snapshot();
   function tree(start, n, horizontal = true) {
     if (n === 1) {
@@ -20,15 +33,36 @@ for (const count of [10, 50, 100, 500, 1000, 5000]) {
   const start = performance.now();
   dock.restore(document);
   const restored = performance.now() - start;
-  const times = [];
-  for (let i = 0; i < 9; i++) {
-    const t = performance.now();
-    dock.resize(8192 + (i % 2 ? 1 : 2), 8192);
-    times.push(performance.now() - t);
+  if (heap) {
+    const retained = () => { global.gc(); return process.memoryUsage().heapUsed; };
+    const edit = i => dock.execute({ type: 'ratio', id: `s${count / 2}`, ratio: 5100 + i });
+    for (let i = 0; i < 4; i++) edit(i);
+    const startHeap = retained();
+    for (let i = 4; i < 28; i++) edit(i);
+    const delta = retained() - startHeap;
+    console.log(`1000 groups, 24 additional ratio edits: ${(delta / 1048576).toFixed(2)} MiB retained JS heap delta`);
+    assert.ok(dock.undo());
+    dock.dispose();
+    continue;
   }
+  const resize = median(i => dock.resize(8193 + i, 8192));
   assert.equal(Object.keys(dock.layout().groups).length, count);
+  const theme = median(i => dock.execute({ type: 'theme', value: i % 2 ? 'dark' : 'light' }));
+  const history = median(() => { assert.ok(dock.undo()); assert.ok(dock.redo()); });
+  const ratio = median(i => dock.execute({ type: 'ratio', id: `s${Math.floor(count / 2)}`, ratio: 5100 + i }));
+  const editHistory = median(() => { assert.ok(dock.undo()); assert.ok(dock.redo()); });
   const t = performance.now();
   for (let i = 0; i < 10000; i++) assert.equal(dock.groupOf(`tab-${i % count}`), `g${i % count}`);
-  console.log(`${count} panels: restore ${restored.toFixed(2)} ms, resize median ${times.sort((a,b) => a-b)[4].toFixed(2)} ms, 10k indexed lookups + assertions ${(performance.now() - t).toFixed(2)} ms`);
+  const lookup = (performance.now() - t).toFixed(2);
+  console.log(`${count} groups (ms): restore ${restored.toFixed(2)}, resize ${resize}, theme ${theme}, theme undo+redo ${history}, ratio ${ratio}, ratio undo+redo ${editHistory}, 10k lookups ${lookup}`);
   dock.dispose();
+  if (count <= 500) {
+    document.policies.priorities = Object.fromEntries(Array.from({ length: count }, (_, i) => [`g${i}`, i]));
+    const small = createWorkspace({ dispatch, width: 120, height: 90 });
+    small.restore(document);
+    const hidden = small.layout().hidden.length;
+    const fold = median(i => small.resize(121 + i, 90), 5);
+    console.log(`  ${hidden} initially hidden, adaptive resize ${fold} ms`);
+    small.dispose();
+  }
 }

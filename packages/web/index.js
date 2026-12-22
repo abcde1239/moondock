@@ -36,9 +36,9 @@ export function createDock(input) {
     safe(() => panel.instance.dispose?.());
     panel.body.remove();
   }
-  function capture(panels) {
+  function capture(store) {
     for (const [id, panel] of mounted) {
-      if (panel.instance.save) panels[id].data = cloneJSON(panel.instance.save());
+      if (panel.instance.save) store(id, cloneJSON(panel.instance.save()));
     }
   }
   function render(state, registry, reset, diagnostic) {
@@ -46,6 +46,11 @@ export function createDock(input) {
     gestures?.cancel();
     const { index, layout, doc: saved } = state;
     root.dataset.theme = saved.preferences.theme;
+    if (!reset && current && current !== state && current.layout === layout && current.index === index && !renderTab) {
+      current = state;
+      root.querySelector(':scope > .md-menu')?.remove();
+      return;
+    }
     const resizeOnly = current?.index === index && current?.layout !== layout;
     current = state;
     root.querySelector(':scope > .md-menu')?.remove();
@@ -117,18 +122,21 @@ export function createDock(input) {
       panel.body.remove();
       safe(() => panel.instance.visibilityChanged?.(false));
     }
-    for (const n of root.querySelectorAll(':scope > .md-divider, :scope > .md-empty')) n.remove();
+    const dividers = new Map([...root.querySelectorAll(':scope > .md-divider')].map(d => [d.dataset.split, d]));
+    root.querySelector(':scope > .md-empty')?.remove();
     if (!visible.size) root.append(el('div', 'md-empty', emptyText));
     for (const [id, rect] of Object.entries(layout.dividers)) {
-      const d = el('div', 'md-divider');
+      const d = dividers.get(id) ?? el('div', 'md-divider');
+      dividers.delete(id);
       d.dataset.split = id;
       d.dataset.axis = index.splits.get(id).axis;
       d.setAttribute('role', 'separator');
       d.setAttribute('aria-orientation', d.dataset.axis === 'horizontal' ? 'vertical' : 'horizontal');
       d.tabIndex = 0;
       place(d, rect);
-      root.append(d);
+      if (d.parentNode !== root) root.append(d);
     }
+    for (const stale of dividers.values()) stale.remove();
   }
   function cleanup() {
     observer?.disconnect(); gestures?.dispose();

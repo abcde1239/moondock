@@ -60,6 +60,27 @@ test "Workspace release baseline" (bencher : @bench.T) {
     }
     let preview = plan.rect()
     assert_true(preview.width > 0 && preview.height > 0)
+    let priorities : Map[String, Int32] = Map([])
+    for i in 0..<groups {
+      priorities["group-\{i}"] = i
+    }
+    let narrow : @dock.Size = { width: 180, height: 100, }
+    guard workspace.adapt(narrow, divider~, priorities~, previous=[], margin=16)
+      is Ok(folded) else {
+      fail("fold benchmark failed")
+    }
+    assert_true(!folded.hidden.is_empty())
+    bencher.bench(name="Workspace::adapt folded / \{groups} groups", count=10, () => {
+      bencher.keep(
+        workspace.adapt(
+          narrow,
+          divider~,
+          priorities~,
+          previous=folded.hidden,
+          margin=16,
+        ),
+      )
+    })
     bencher.bench(name="Workspace::solve / \{groups} groups", count=10, () => {
       bencher.keep(workspace.solve(size, divider~))
     })

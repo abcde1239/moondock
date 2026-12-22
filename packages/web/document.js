@@ -71,7 +71,12 @@ export function panelDefinition({ component, title, id, data = null }) {
 }
 
 export function prune(doc, index) {
-  const p = doc.policies;
+  // These dictionaries are shared with history until a structural edit.
+  doc.panels = { ...doc.panels };
+  doc.floating = { ...doc.floating };
+  const previous = doc.policies;
+  const p = doc.policies = { ...previous, permissions: { ...previous.permissions },
+    priorities: { ...previous.priorities }, sizing: { ...previous.sizing } };
   for (const [record, ids] of [[doc.panels, index.tabs], [p.permissions, index.tabs], [doc.floating, index.groups],
     [p.priorities, index.groups], [p.sizing, index.groups]]) {
     for (const key of Object.keys(record)) if (!ids.has(key)) delete record[key];

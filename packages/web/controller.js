@@ -21,6 +21,9 @@ const eventNames = { added: 'panelAdded', removed: 'panelRemoved', moved: 'panel
   closed: 'panelClosed', reopened: 'panelReopened', layout: 'layoutChanged', metadata: 'policyChanged' };
 
 function changes(before, after, action) {
+  if (before.layout === after.layout && before.index === after.index) {
+    return [{ type: 'themeChanged', theme: after.doc.preferences.theme, action }, { type: 'transactionCommitted', action }];
+  }
   const events = diffEvents(before, after, action, { explicitPositions: true }).map(e => ({ ...e, type: eventNames[e.type] ?? e.type }));
   if (before.doc.preferences.theme !== after.doc.preferences.theme) events.push({ type: 'themeChanged', action, theme: after.doc.preferences.theme });
   if (!sameJSON(before.doc.policies, after.doc.policies)) events.push({ type: 'policiesChanged', action });
@@ -48,7 +51,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       !int(width, 1, 2147483647) || !int(height, 1, 2147483647) || !int(divider, 1, 32) || !['light', 'dark'].includes(theme)) {
     throw new DockError('INVALID', 'Invalid workspace options');
   }
-  const request = createClient(dispatch), registry = new Map(), listeners = new Set(), past = [], future = [];
+  const request = createClient(dispatch, { immutableLayout: true }), registry = new Map(), listeners = new Set(), past = [], future = [];
   let busy = false, disposed = false;
   function report(error) { try { onError(error); } catch { /* diagnostic hooks never abort commits */ } }
   function guard(callback) {
@@ -74,10 +77,18 @@ export function createController({ dispatch, width = 960, height = 600, divider 
   }
   const initial = emptyDocument(theme, divider);
   let current = state(initial, project(initial));
+  // Internal snapshots share immutable layout and panel records. Only mounted
+  // components with save hooks need replacement records. Public snapshots copy.
   function save() {
-    const doc = structuredClone(current.doc);
-    try { capture(doc.panels); } catch (error) { throw new DockError('SAVE', 'Panel save failed', error); }
-    return doc;
+    const doc = current.doc;
+    let panels = doc.panels;
+    try {
+      capture((id, data) => {
+        if (panels === doc.panels) panels = { ...panels };
+        panels[id] = { ...panels[id], data };
+      });
+    } catch (error) { throw new DockError('SAVE', 'Panel save failed', error); }
+    return panels === doc.panels ? doc : { ...doc, panels };
   }
   function draw(reset = false) {
     try { render(current, registry, reset, report); } catch (error) { report(error); }
@@ -119,7 +130,10 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       if (command.rect === null && doc.policies.locked.includes(id)) throw new DockError('ENGINE', 'Locked group', undefined, 'POLICY');
       const group = indexWorkspace(doc.layout).groups.get(id);
       check(group?.active, 'Unknown or closed group');
-      if (command.rect === null) delete doc.floating[id];
+      if (command.rect === null) {
+        doc.floating = { ...doc.floating };
+        delete doc.floating[id];
+      }
       else {
         check(rectValue(command.rect) && command.rect.width && command.rect.height, 'Invalid rectangle');
         doc.floating = { ...doc.floating, [id]: { ...command.rect, mode: 'float' } };
@@ -127,8 +141,9 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       }
       if (command.rect === null) action = solve;
     } else if (type === 'theme') {
-      doc.preferences.theme = command.value;
-      action = solve;
+      check(command.value === 'dark' || command.value === 'light', 'Invalid theme');
+      doc.preferences = { ...doc.preferences, theme: command.value };
+      return previous;
     } else if (type === 'policies') {
       check(command.value && Object.keys(command.value).every(key => Object.hasOwn(doc.policies, key)), 'Invalid policy');
       doc.policies = { ...doc.policies, ...structuredClone(command.value) };
@@ -139,28 +154,33 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     }
     const result = project(doc, action, hidden);
     doc.layout = result.workspace;
-    if (type === 'dockTo' && command.sourceKind === 'group') delete doc.floating[id];
-    if (['remove', 'move', 'merge', 'dockTo', 'splitTab', 'floatDrop'].includes(type)) prune(doc, indexWorkspace(doc.layout));
+    if (['remove', 'move', 'merge', 'dockTo', 'splitTab', 'floatDrop'].includes(type)) {
+      prune(doc, indexWorkspace(doc.layout));
+      if (type === 'dockTo' && command.sourceKind === 'group') delete doc.floating[id];
+    }
     return result;
   }
   function batch(commands) {
     return guard(() => {
       check(Array.isArray(commands), 'Expected an array');
       if (!commands.length) return false;
-      const before = save(), doc = structuredClone(before);
+      const before = save(), doc = { ...before };
       let layout = current.layout;
       for (const command of commands) layout = step(doc, command, layout);
       if (sameJSON(before, doc)) return false;
-      const next = state(doc, layout);
+      const next = state(doc, layout, undefined, layout === current.layout ? current.index : undefined);
       remember(before);
       const replaced = new Set(commands.filter(c => c.type === 'remove').map(c => c.id));
-      return publish(next, commands.length === 1 ? commands[0].type : 'batch', replaced);
+      return publish(next, commands.length === 1 ? commands[0].type : 'batch', replaced.size ? replaced : false);
     });
   }
   function history(from, to, action) {
     return guard(() => {
       if (!from.length) return false;
-      const doc = from.at(-1), next = state(doc, project(doc));
+      const doc = from.at(-1), now = current.doc;
+      const themeOnly = !current.hidden.length && doc.layout === now.layout && doc.policies === now.policies &&
+        doc.floating === now.floating && doc.preferences.divider === now.preferences.divider;
+      const next = themeOnly ? { ...current, doc } : state(doc, project(doc));
       to.push(save()); from.pop();
       return publish(next, action, true);
     });
@@ -203,7 +223,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       try { return project(current.doc, { ...command, type: 'previewTo' }, current.hidden).preview ?? null; }
       catch { return null; }
     },
-    snapshot: () => guard(save),
+    snapshot: () => guard(() => structuredClone(save())),
     layout: () => {
       if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
       const { groups, dividers, hidden, required, minimum, restoration } = current.layout;
@@ -226,7 +246,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     resize: (w,h) => guard(() => {
       if (w === width && h === height) return false;
       const viewport = { width: w, height: h };
-      return publish(state(current.doc, project(current.doc, solve, current.hidden, viewport), viewport, current.index), 'resize');
+      return publish(state(current.doc, project(current.doc, { type: 'solve', geometryOnly: true }, current.hidden, viewport), viewport, current.index), 'resize');
     }),
     subscribe(callback) {
       if (disposed) throw new DockError('DISPOSED', 'Dock disposed');

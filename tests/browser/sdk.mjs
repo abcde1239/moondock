@@ -75,4 +75,39 @@ export function registerSdk(smoke) {
     });
     assert.deepEqual(result, ['Unregistered panel: text', 'old', 'dispose', 'new', 'new', 'dispose']);
   });
+  smoke('SDK resize reuses focused divider and theme changes preserve mounted editors', async page => {
+    await open(page, 'minimal');
+    const result = await page.evaluate(async () => {
+      const { createDock } = await import('/dist/web/index.js');
+      const { dispatch } = await import('/engine.js');
+      const container = document.createElement('div');
+      container.style.cssText = 'width:600px;height:400px';
+      document.body.append(container);
+      const dock = createDock({ container, dispatch });
+      dock.registerPanel('file', { mount(node, { data }) {
+        const field = document.createElement('input');
+        field.value = data ?? '';
+        node.append(field);
+        return { save: () => field.value };
+      } });
+      dock.batch([{ type: 'add', id: 'a', component: 'file' },
+        { type: 'splitGroup', target: 'main', zone: 'right', id: 'b', component: 'file', groupId: 'tools', splitId: 's' }]);
+      const d = container.querySelector('.md-divider'), field = container.querySelector('input');
+      const tab = container.querySelector('.md-tab');
+      d.focus();
+      dock.resize(650, 400);
+      const focused = document.activeElement === d;
+      field.value = 'before';
+      dock.execute({ type: 'theme', value: 'light' });
+      const retained = field === container.querySelector('input') && tab === container.querySelector('.md-tab');
+      field.value = 'after';
+      dock.undo();
+      const previous = container.querySelector('input').value;
+      dock.redo();
+      const next = container.querySelector('input').value;
+      dock.dispose();
+      return { focused, retained, previous, next };
+    });
+    assert.deepEqual(result, { focused: true, retained: true, previous: 'before', next: 'after' });
+  });
 }

@@ -191,3 +191,51 @@ test('SDK singleton registration checks undo and redo documents without destroyi
     assert.deepEqual(w.snapshot(), source.snapshot());
   }
 });
+
+test('SDK shared history isolates snapshots, failed pruning, policy maps and floating state', () => {
+  const w = workspace();
+  w.batch([{ ...add('a'), data: { items: [1] } }, split,
+    { type: 'policies', value: { priorities: { tools: 1 }, permissions: { b: { movable: true } } } },
+    { type: 'float', id: 'tools', rect: { x: 0, y: 0, width: 200, height: 140 } }]);
+  const before = w.snapshot(), copy = w.snapshot();
+  copy.panels.a.data.items.push(2);
+  copy.policies.permissions.b.movable = false;
+  copy.layout.root.ratio = 1234;
+  copy.floating.tools.x = 50;
+  assert.throws(() => w.batch([{ type: 'remove', id: 'b' }, { type: 'activate', id: 'b' }]));
+  assert.deepEqual(w.snapshot(), before);
+  w.execute({ type: 'float', id: 'tools', rect: null });
+  w.execute({ type: 'remove', id: 'b' });
+  w.undo(); w.undo();
+  assert.deepEqual(w.snapshot(), before);
+  w.redo(); w.redo();
+  assert.equal(w.groupOf('b'), null);
+});
+
+test('SDK theme-only history skips dispatch and compact resize invalidates the cached tree after edits', () => {
+  const calls = [];
+  const w = workspace({ dispatch(input) {
+    const result = dispatch(input);
+    calls.push([JSON.parse(input), JSON.parse(result)]);
+    return result;
+  } });
+  w.addPanel(add('a'));
+  calls.length = 0;
+  const events = [];
+  w.subscribe(e => events.push(e.type));
+  w.execute({ type: 'theme', value: 'light' });
+  w.undo(); w.redo();
+  assert.equal(calls.length, 0);
+  assert.deepEqual(events, Array(3).fill(['themeChanged', 'transactionCommitted']).flat());
+  w.resize(801, 480);
+  w.resize(802, 480);
+  assert.equal(calls[1][1].geometryOnly, true);
+  assert.ok(!Object.hasOwn(calls[1][1], 'workspace'));
+  w.execute(split);
+  w.resize(803, 480);
+  assert.equal(calls.at(-1)[0].workspace.root.type, 'split');
+  assert.equal(Object.keys(w.layout().groups).length, 2);
+  w.undo();
+  w.resize(804, 480);
+  assert.equal(w.layout().groups.main.width, 804);
+});

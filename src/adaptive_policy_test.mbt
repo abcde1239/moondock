@@ -228,3 +228,65 @@ test "adapt omits only unrepresentable restore thresholds and leaves unchanged a
     }
   }
 }
+
+///|
+test "incremental folds agree with full sizing projection across resizes and stale history" {
+  let ws = adapt_policy_ok(
+    @moondock.Workspace::new(
+      Some(
+        Split(
+          "root",
+          Horizontal,
+          5500,
+          Split(
+            "l",
+            Vertical,
+            5000,
+            policy_leaf("a", "A", 0, 0),
+            policy_leaf("b", "B", 40, 30),
+          ),
+          Split(
+            "r",
+            Vertical,
+            4000,
+            policy_leaf("c", "C", 60, 10),
+            policy_leaf("d", "D", 20, 50),
+          ),
+        ),
+      ),
+    ),
+  )
+  let priorities = { "a": 1, "b": 0, "c": 1, "d": 2 }
+  // An unused sizing rule forces full remeasurement without constraining any leaf.
+  let rule : @moondock.GroupSizing = {
+    max_width: None,
+    max_height: None,
+    fixed_width: None,
+    fixed_height: None,
+    preferred_width: None,
+    preferred_height: None,
+  }
+  for manual in [[], ["c"]] {
+    let mut previous = ["d", "missing", "a"]
+    for width in [110, 38, 4, 40, 80, 103, 104, 120] {
+      for height in [75, 24, 10, 60, 97] {
+        let size : @moondock.Size = { width, height, }
+        let fast = adapt_policy_ok(
+          ws.adapt(size, divider=4, priorities~, previous~, margin=5, manual~),
+        )
+        let full = adapt_policy_ok(
+          ws.adapt(size, divider=4, priorities~, previous~, margin=5, manual~, rules={
+            "unused": rule,
+          }),
+        )
+        assert_eq(fast.hidden, full.hidden)
+        assert_eq(fast.minimum, full.minimum)
+        assert_eq(fast.required, full.required)
+        assert_eq(fast.restoration, full.restoration)
+        assert_eq(fast.rects, full.rects)
+        assert_true(fast.visible.same_layout(full.visible))
+        previous = fast.hidden
+      }
+    }
+  }
+}
