@@ -21,7 +21,7 @@ function topology({ index, workspace }) {
 
 function projection(state) {
   const { groups, dividers, required, minimum, restoration } = state.layout ?? {};
-  return { dividerLocks: state.dividerLocks, groups, dividers, required, minimum, restoration, hidden: state.hidden, maximizedGroup: state.maximizedGroup };
+  return { maximizedFloat: state.maximizedFloat, dividerLocks: state.dividerLocks, groups, dividers, required, minimum, restoration, hidden: state.hidden, maximizedGroup: state.maximizedGroup };
 }
 
 export function diffEvents(before, after, action) {

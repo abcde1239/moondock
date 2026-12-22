@@ -2,30 +2,12 @@ import {
   appendTabLabel, createTabStrip, disposeTabStrips, revealTabControl, tabDescription, tabPopupContains, tabPresentation,
 } from './src/tab-strip.js';
 
-const clamp = (value, min, max) => Math.max(min, Math.min(max, value));
+import { fit, adjust } from './src/float-geometry.js';
+
 const RECT_KEYS = ['x', 'y', 'width', 'height'];
 const ARROWS = new Map([
   ['ArrowLeft', [-1, 0]], ['ArrowRight', [1, 0]], ['ArrowUp', [0, -1]], ['ArrowDown', [0, 1]],
 ]);
-
-function fit(rect, viewport) {
-  const width = clamp(rect.width, 1, viewport.width);
-  const height = clamp(rect.height, 1, viewport.height);
-  return {
-    x: clamp(rect.x, 0, viewport.width - width), y: clamp(rect.y, 0, viewport.height - height),
-    width, height,
-  };
-}
-
-function adjust(rect, dx, dy, kind, viewport) {
-  if (kind === 'move') return fit({ ...rect, x: rect.x + dx, y: rect.y + dy }, viewport);
-  return {
-    ...rect,
-    // Keep the top-left fixed. Do not force a jump if the stored window is already small.
-    width: clamp(rect.width + dx, Math.min(rect.width, 120), viewport.width - rect.x),
-    height: clamp(rect.height + dy, Math.min(rect.height, 96), viewport.height - rect.y),
-  };
-}
 
 export function createOverlays({ surface, panelContent, groupName, activate, update, apply }) {
   const doc = surface.ownerDocument;
@@ -139,6 +121,7 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
   function makePanel(entry, rect, floating) {
     const { id, group, active, locked, state } = entry;
     const name = groupName(id);
+    const zoomed = floating && state.maximizedFloat === id;
     const panel = node('section', `overlay-panel ${floating ? 'overlay-float' : 'overlay-drawer'}`);
     panel.setAttribute('aria-label', name);
     panel.dataset.groupId = id;
@@ -151,27 +134,43 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
     appendTabLabel(title, meta);
     title.title = description;
     if (floating) {
-      title.setAttribute('aria-label', `${name} · ${description} · ${locked ? '置顶' : '置顶，方向键移动'}`);
+      title.setAttribute('aria-label', `${name} · ${description} · ${locked || zoomed ? '置顶' : '置顶，方向键移动'}`);
       title.addEventListener('click', () => raise(id));
       panel.addEventListener('pointerdown', (event) => {
         if (event.isPrimary && event.button === 0) raise(id);
       });
-      if (!locked) bindHandle(title, panel, id, rect, 'move');
+      const toggle = () => apply({ type: 'maximizeFloat', id });
+      const zoom = button('overlay-zoom', zoomed ? '还原' : '最大化', 'zoom', id);
+      zoom.setAttribute('aria-pressed', String(zoomed));
+      zoom.addEventListener('click', toggle);
+      title.addEventListener('dblclick', toggle);
+      header.append(zoom);
+      panel.dataset.zoomed = String(zoomed);
+      if (!locked && !zoomed) bindHandle(title, panel, id, rect, 'move');
     }
     const restore = button('overlay-return', '归位', 'return', id);
     restore.disabled = locked;
     restore.title = locked ? '面板组已锁定' : '恢复到工作区原位';
     restore.addEventListener('click', () => update(id, null));
-    header.append(title, restore);
+    header.prepend(title);
+    header.append(restore);
     panel.append(header);
 
     const strip = createTabStrip({ state, group: { ...group, active }, locked, apply, activate, focusTab, overlay: true });
     panel.append(strip, panelContent(active, rect, meta));
-    if (floating) {
+    if (floating && !zoomed) {
+      // One keyboard control; the other seven handles are pointer-only.
+      if (!locked) for (const edge of ['n', 's', 'e', 'w', 'ne', 'nw', 'sw']) {
+        const handle = node('span', 'overlay-edge');
+        handle.dataset.edge = edge;
+        handle.setAttribute('aria-hidden', 'true');
+        bindHandle(handle, panel, id, rect, edge);
+        panel.append(handle);
+      }
       const grip = button('overlay-resize', '', 'resize', id);
       grip.disabled = locked;
       grip.setAttribute('aria-label', `${name} · 方向键调整浮窗大小`);
-      if (!locked) bindHandle(grip, panel, id, rect, 'resize');
+      if (!locked) bindHandle(grip, panel, id, rect, 'se');
       panel.append(grip);
     }
     place(panel, rect);
@@ -212,7 +211,11 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
       tabPopupContains(event.target)) return;
     if (gesture) releaseGesture();
     else if (drawer) showDrawer(null, { restore: true });
-    else return;
+    else {
+      const zoomed = !layer.hidden && layer.querySelector('.overlay-float[data-zoomed="true"]');
+      if (!zoomed) return;
+      apply({ type: 'maximizeFloat', id: zoomed.dataset.groupId });
+    }
     event.preventDefault();
   }, true);
   layer.addEventListener('pointermove', (event) => {
@@ -255,7 +258,10 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
     for (const id of order) if (entries.get(id)?.overlay.mode !== 'float') order.delete(id);
     for (const [id, entry] of entries) {
       if (entry.overlay.mode === 'float') {
-        floatPanels.set(id, makePanel(entry, fit(entry.overlay, viewport), true));
+        const zoomed = state.maximizedFloat === id;
+        const panel = makePanel(entry, zoomed ? { x: 0, y: 0, ...viewport } : fit(entry.overlay, viewport), true);
+        panel.hidden = state.maximizedFloat != null && !zoomed;
+        floatPanels.set(id, panel);
         order.add(id);
       } else if (entry.overlay.mode === 'rail') {
         const control = button('overlay-rail-button', groupName(id), 'rail', id);

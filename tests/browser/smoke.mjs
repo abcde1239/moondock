@@ -418,3 +418,56 @@ smoke('standalone host preserves edits, folds and disposes panels', async page =
   await files.waitFor({ state: 'visible' });
   assert.equal(await editor.inputValue(), 'draft <b>plain text</b>');
 });
+
+smoke('floating window resizes from northwest, cancels and restores without changing its saved bounds', async page => {
+  await tools(page, 'editor-group');
+  await byId(page, 'float-group').click();
+  const floating = page.locator('.overlay-float[data-group-id="editor-group"]');
+  const rect = () => floating.evaluate(({ dataset: d }) => [+d.x, +d.y, +d.width, +d.height]);
+  const start = await rect();
+  const drag = async cancel => {
+    const grip = floating.locator('[data-edge="nw"]');
+    await grip.hover();
+    const box = await grip.boundingBox();
+    await page.mouse.down();
+    await page.mouse.move(box.x + 31, box.y + 26, { steps: 4 });
+    if (cancel) await page.keyboard.press('Escape');
+    await page.mouse.up();
+  };
+  await drag(true);
+  assert.deepEqual(await rect(), start);
+  await drag(false);
+  const resized = await rect();
+  assert.ok(resized[0] > start[0] && resized[1] > start[1]);
+  assert.equal(resized[0] + resized[2], start[0] + start[2]);
+  assert.equal(resized[1] + resized[3], start[1] + start[3]);
+  await floating.locator('.overlay-title').dblclick();
+  assert.deepEqual(await rect(), [0, 0, 960, 490]);
+  assert.equal(await floating.locator('.overlay-resize').count(), 0);
+  await page.keyboard.press('Escape');
+  assert.deepEqual(await rect(), resized);
+  await floating.locator('.overlay-zoom').click();
+  await floating.locator('.overlay-zoom').click();
+  assert.deepEqual(await rect(), resized);
+  await byId(page, 'undo').click();
+  assert.deepEqual(await rect(), start);
+  await byId(page, 'redo').click();
+  assert.deepEqual(await rect(), resized);
+});
+
+smoke('maximizing a float hides siblings temporarily and respects a locked window', async page => {
+  await tools(page, 'editor-group');
+  await byId(page, 'float-group').click();
+  await tools(page, 'inspector-group');
+  await byId(page, 'float-group').click();
+  await byId(page, 'toggle-lock').click();
+  const inspector = page.locator('.overlay-float[data-group-id="inspector-group"]');
+  const editor = page.locator('.overlay-float[data-group-id="editor-group"]');
+  assert.equal(await inspector.locator('.overlay-edge').count(), 0);
+  assert.ok(await inspector.locator('.overlay-return').isDisabled());
+  await inspector.locator('.overlay-zoom').click();
+  assert.ok(await editor.isHidden());
+  await inspector.locator('.overlay-zoom').click();
+  assert.ok(await editor.isVisible());
+  await noError(page);
+});

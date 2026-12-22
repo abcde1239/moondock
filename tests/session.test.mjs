@@ -869,3 +869,27 @@ test('docking permissions validate and copy arrays, and never forward business d
     assert.equal(h.state(), before);
   }
 });
+
+test('float geometry and transient maximize reuse the projection and preserve history', () => {
+  const h = harness();
+  h.run('initialize');
+  const initial = h.run('overlayMode', { id: editor, mode: 'float' });
+  const count = h.calls.length;
+  const events = [];
+  h.subscribe(event => events.push(event));
+  const moved = h.run('overlay', { id: editor, rect: { ...rect, mode: 'float' } });
+  assert.strictEqual(moved.layout, initial.layout);
+  assert.strictEqual(moved.index, initial.index);
+  assert.ok(events.some(e => e.type === 'resized' && e.kind === 'overlay'));
+  const zoom = h.run('maximizeFloat', { id: editor });
+  assert.equal(zoom.maximizedFloat, editor);
+  assert.deepEqual(presetData(zoom), presetData(moved));
+  assert.equal(h.calls.length, count);
+  const undone = h.run('undo');
+  assert.equal(undone.maximizedFloat, null);
+  assert.deepEqual(undone.overlays, initial.overlays);
+  h.run('maximizeFloat', { id: editor });
+  assert.deepEqual(h.run('redo').overlays, moved.overlays);
+  h.run('maximizeFloat', { id: editor });
+  assert.equal(h.run('overlayMode', { id: editor, mode: 'rail' }).maximizedFloat, null);
+});

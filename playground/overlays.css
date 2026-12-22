@@ -71,7 +71,7 @@
   -webkit-user-select: none;
   user-select: none;
 }
-.overlay-return, .overlay-tab {
+.overlay-zoom, .overlay-return, .overlay-tab {
   padding: 3px 7px;
   border: 0;
   border-radius: 0;
@@ -145,3 +145,15 @@
   background: var(--accent-fill);
   color: var(--ink);
 }
+
+.overlay-float[hidden] { display: none; }
+.overlay-float[data-zoomed="true"] .overlay-title { cursor: default; }
+.overlay-edge { position: absolute; touch-action: none; user-select: none; }
+.overlay-edge[data-edge="n"], .overlay-edge[data-edge="s"] { left: 10px; right: 10px; height: 5px; cursor: ns-resize; }
+.overlay-edge[data-edge="e"], .overlay-edge[data-edge="w"] { top: 10px; bottom: 10px; width: 5px; cursor: ew-resize; }
+.overlay-edge[data-edge^="n"] { top: 0; }
+.overlay-edge[data-edge^="s"] { bottom: 0; }
+.overlay-edge[data-edge$="w"] { left: 0; }
+.overlay-edge[data-edge$="e"] { right: 0; }
+.overlay-edge:is([data-edge="ne"], [data-edge="nw"], [data-edge="sw"]) { width: 10px; height: 10px; cursor: nesw-resize; }
+.overlay-edge[data-edge="nw"] { cursor: nwse-resize; }

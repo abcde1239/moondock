@@ -46,7 +46,7 @@ export function createSession({ request, onChange = () => {} }) {
     } finally { delivering = false; }
   }
   let current = {
-    state: Object.freeze({ ...preset('develop'), workspace, layout: null, selected: null, maximizedGroup: null,
+    state: Object.freeze({ ...preset('develop'), workspace, layout: null, selected: null, maximizedGroup: null, maximizedFloat: null,
       metadata: Object.freeze({}),
       index: indexWorkspace(workspace), lockedSplits: new Set(), canUndo: false, canRedo: false }),
     undo: [], redo: [],
@@ -77,9 +77,12 @@ export function createSession({ request, onChange = () => {} }) {
     // An edit can prune a group. Keep only policies that still have a source node.
     const policy = retainPolicy(index.groups, candidate);
     const maximizedGroup = !exitMaximized && visibleGroup(result, state.maximizedGroup) ? state.maximizedGroup : null;
+    const floatId = state.maximizedFloat;
+    const maximizedFloat = !exitMaximized && floatId !== null && overlayFor(policy, floatId)?.mode === 'float' &&
+      hasOpenTabs(index.groups.get(floatId)) ? floatId : null;
     const dividerLocks = (candidate.dividerLocks ?? []).filter(id => index.splits.has(id));
     const next = {
-      ...snapshot(candidate), dividerLocks, ...policy, workspace: result.workspace, hidden: result.hidden, layout: result, index, selected,
+      ...snapshot(candidate), dividerLocks, ...policy, maximizedFloat, workspace: result.workspace, hidden: result.hidden, layout: result, index, selected,
       metadata: metadataFor(index.tabs, candidate.metadata),
       lockedSplits: new Set([...ancestorLocks(index, policy.locked), ...dividerLocks]), maximizedGroup,
     };
@@ -102,6 +105,11 @@ export function createSession({ request, onChange = () => {} }) {
     const { mode, x, y, width, height } = rect ?? {};
     const overlays = { ...state.overlays, [id]: { mode, x, y, width, height } };
     if (rect === null) delete overlays[id];
+    // Geometry-only edits leave the set of groups excluded from the solver unchanged.
+    if (previous && rect && previous.mode === mode) {
+      publish({ ...state, overlays }, bounded(current.undo, snapshot(state)), []);
+      return ok;
+    }
     const manual = rect === null ? state.manual : state.manual.filter((group) => group !== id);
     const hidden = Boolean(rect) !== Boolean(previous) ? [] : state.hidden;
     return commit(solve, { ...state, overlays, manual, hidden });
@@ -116,10 +124,15 @@ export function createSession({ request, onChange = () => {} }) {
       case 'select':
         if (state.index.tabs.has(id)) publish({ ...state, selected: id }, undo, redo);
         return ok;
+      case 'maximizeFloat': {
+        if (overlayFor(state, id)?.mode !== 'float' || !hasOpenTabs(state.index.groups.get(id))) return ok;
+        publish({ ...state, maximizedGroup: null, maximizedFloat: state.maximizedFloat === id ? null : id }, undo, redo);
+        return ok;
+      }
       case 'maximize': {
         const entry = selectedVisibleTab(state);
         if (state.maximizedGroup === null && !entry) return ok;
-        publish({ ...state, maximizedGroup: state.maximizedGroup === null ? entry.group.id : null }, undo, redo);
+        publish({ ...state, maximizedFloat: null, maximizedGroup: state.maximizedGroup === null ? entry.group.id : null }, undo, redo);
         return ok;
       }
       case 'undo':
