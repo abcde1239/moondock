@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createHost } from '../playground/host/adapter.js';
+import { createHost } from '../packages/web/adapter.js';
 
 function fixture(mount, onError) {
   const calls = [];

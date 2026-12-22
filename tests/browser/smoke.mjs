@@ -8,6 +8,7 @@ import { chromium } from 'playwright-core';
 import {
   addTab, bounds, byId, folded, noError, openTabManagement, panel, ready, sourceGroup, sourceTree, tab, tools,
 } from './helpers.mjs';
+import { registerSdk } from './sdk.mjs';
 import { registerWorkspaceTools } from './workspace-tools.mjs';
 import { registerDockPolicy } from './dock-policy.mjs';
 import { registerFloating } from './floating.mjs';
@@ -31,8 +32,11 @@ before(async () => {
       const relative = pathname === '/' ? 'index.html' : decodeURIComponent(pathname.slice(1));
       const format = formats[extname(relative)];
       if (!format) throw new Error('Not a playground asset');
-      const file = relative === 'engine.js' ? null : await realpath(resolve(publicRoot, relative));
-      if (file && !file.startsWith(publicRoot + sep)) throw new Error('Outside playground');
+      const folder = relative.startsWith('dist/web/') ? 'packages/web' : relative.startsWith('dist/examples/') ? 'examples' : null;
+      const base = folder ? await realpath(resolve(publicRoot, '..', folder)) : publicRoot;
+      const path = folder ? relative.split('/').slice(2).join('/') : relative;
+      const file = relative === 'engine.js' ? null : await realpath(resolve(base, path));
+      if (file && !file.startsWith(base + sep)) throw new Error('Outside playground');
       const body = file ? await readFile(file) : bridge;
       response.writeHead(200, { 'Content-Type': `${format}; charset=utf-8`, 'Cache-Control': 'no-store' });
       response.end(body);
@@ -393,6 +397,7 @@ smoke('the tab chooser distinguishes a custom 终端 from the built-in terminal 
   assert.deepEqual(sourceGroup((await sourceTree(page)).root, groupId)?.tabs.map(({ id }) => id), ['terminal', 'problems']);
 });
 
+registerSdk(smoke);
 registerWorkspaceTools(smoke);
 registerTabStrip(smoke);
 registerDockDrag(smoke);

@@ -249,3 +249,38 @@ fn validate_new_workspace_id(
   }
   Ok(())
 }
+
+///|
+// Compare snapshots directly, without producing a JSON tree for either side.
+pub fn Workspace::same_layout(self : Workspace, other : Workspace) -> Bool {
+  fn same(a : Node, b : Node) -> Bool {
+    match (a, b) {
+      (Group(x, tabs, active), Group(y, items, current)) => {
+        if x != y || active != current || tabs.length() != items.length() {
+          return false
+        }
+        for i, tab in tabs {
+          let item = items[i]
+          if tab.id != item.id ||
+            tab.closed != item.closed ||
+            tab.minimum != item.minimum {
+            return false
+          }
+        }
+        true
+      }
+      (Split(x, axis, r, l, h), Split(y, direction, bp, u, v)) =>
+        x == y &&
+        (axis is Horizontal) == (direction is Horizontal) &&
+        r == bp &&
+        same(l, u) &&
+        same(h, v)
+      _ => false
+    }
+  }
+  match (self.root, other.root) {
+    (None, None) => true
+    (Some(a), Some(b)) => same(a, b)
+    _ => false
+  }
+}

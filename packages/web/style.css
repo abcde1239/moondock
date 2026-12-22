@@ -1,0 +1,28 @@
+.moondock {
+  --md-bg: #151921; --md-panel: #1d232e; --md-bar: #141923; --md-ink: #dae3f2;
+  --md-muted: #9aaabe; --md-line: #353e4e; --md-accent: #7cd8ca; --md-tab-height: 34px;
+  position: relative; isolation: isolate; width: 100%; height: 100%; overflow: hidden;
+  background: var(--md-bg); color: var(--md-ink); font: 14px/1.5 system-ui, sans-serif;
+}
+.moondock[data-theme="light"] {
+  --md-bg: #d8dfe8; --md-panel: white; --md-bar: #eff3f8; --md-ink: #14283f;
+  --md-line: #c5d0dd; --md-muted: #50647c; --md-accent: #086f70;
+}
+.moondock :is(.md-group,.md-divider,.md-preview,.md-menu,.md-empty) { position: absolute; box-sizing: border-box; }
+.moondock .md-group { display: flex; flex-direction: column; background: var(--md-panel); overflow: hidden; }
+.moondock .md-float { z-index: 1; box-shadow: 0 8px 32px #0004; border: 1px solid var(--md-line); border-radius: 6px; }
+.moondock .md-tabs { display: flex; flex: 0 0 var(--md-tab-height); overflow: auto hidden; background: var(--md-bar); scrollbar-width: thin; }
+.moondock :is(.md-tabs,.md-menu) > button { flex: none; font: inherit; font-size: 13px; cursor: pointer; border: 0; background: none; padding: 0 10px; color: var(--md-muted); }
+.moondock .md-tabs > .md-tab[aria-pressed=true] { background: var(--md-panel); color: var(--md-ink); box-shadow: inset 0 2px var(--md-accent); }
+.moondock .md-tabs > .md-float-toggle { margin-left: auto; }
+.moondock :is(.md-tabs,.md-menu) > button:hover { background: var(--md-line); color: var(--md-ink); }
+.moondock .md-grip { flex: none; display: grid; place-items: center; width: 20px; cursor: grab; color: var(--md-muted); }
+.moondock :is(.md-tab,.md-grip,.md-divider) { user-select: none; touch-action: none; }
+.moondock .md-panel { flex: 1; min-height: 0; overflow: auto; }
+.moondock .md-divider { cursor: col-resize; background: var(--md-line); }
+.moondock .md-divider[data-axis=vertical] { cursor: row-resize; }
+.moondock .md-divider:hover { background: var(--md-accent); }
+.moondock .md-empty { inset: 0; display: grid; place-items: center; color: var(--md-muted); }
+.moondock .md-preview { z-index: 2147483646; background: var(--md-accent); opacity: .32; pointer-events: none; }
+.moondock .md-menu { z-index: 2147483647; background: var(--md-panel); border: 1px solid var(--md-line); display: grid; padding: 5px; box-shadow: 0 5px 24px #0003; }
+.moondock .md-menu > button { height: 30px; text-align: left; }

@@ -26,3 +26,4 @@ node_modules/
 /.githooks/
 /.github/workflows/stable_check.yml
 /tests/browser/README.md
+/playground/dist/

@@ -1,0 +1,45 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "local/moondock/manager"
+
+import {
+  "local/moondock",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub(all) enum Change {
+  Committed
+  Undone
+  Redone
+}
+
+pub(all) enum Command {
+  Add(String, String, @moondock.Size)
+  Activate(String)
+  Close(String)
+  Reopen(String)
+  Remove(String)
+  Move(String, String, Int32)
+  Split(String, String, @moondock.DockZone, String, String, Int32)
+  Resize(String, Int32)
+  Equalize
+  Replace(@moondock.Workspace)
+}
+
+pub struct Manager {
+  // private fields
+}
+pub fn Manager::batch(Self, Array[Command]) -> Result[Bool, @moondock.WorkspaceError]
+pub fn Manager::execute(Self, Command) -> Result[Bool, @moondock.WorkspaceError]
+pub fn Manager::new(@moondock.Workspace, limit? : Int32) -> Self
+pub fn Manager::redo(Self) -> Bool
+pub fn Manager::snapshot(Self) -> @moondock.Workspace
+pub fn Manager::subscribe(Self, (Change, @moondock.Workspace) -> Unit) -> () -> Unit
+pub fn Manager::undo(Self) -> Bool
+
+// Type aliases
+
+// Traits

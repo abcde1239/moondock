@@ -1,0 +1,10 @@
+:root { font-family: system-ui, sans-serif; color: #233047; background: #edf1f6; }
+body { margin: 0 auto; padding: 24px; max-width: 1400px; }
+header { display:flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 16px; }
+h1 { font-size: 19px; margin: 0 auto 0 0; }
+header button { background: white; border: 1px solid #c3cedc; padding: 7px 14px; color: inherit; border-radius: 6px; cursor: pointer; }
+#dock { height: 70vh; min-height: 240px; border-radius: 8px; overflow: hidden; }
+.md-panel { padding: 14px; }
+.md-panel textarea { width: 100%; height: 98%; resize: none; border: none; background: transparent; color: inherit; font: 15px/1.65 monospace; }
+.md-panel strong { display: block; font-size: 36px; color: var(--md-accent); }
+output { display: block; padding-top: 10px; }

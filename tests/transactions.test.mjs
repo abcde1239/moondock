@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
-import { createHost } from '../playground/host/adapter.js';
+import { createHost } from '../packages/web/adapter.js';
 import { createSession } from '../playground/src/session.js';
 import { createClient } from '../playground/src/client.js';
 

@@ -149,6 +149,7 @@ pub fn Workspace::reopen(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::reorder_tab(Self, String, Int32) -> Result[Self, WorkspaceError]
 pub fn Workspace::resize_pixels(Self, String, Int32, Size, divider~ : Int32) -> Result[Self, WorkspaceError]
 pub fn Workspace::resize_ratio(Self, String, Int32) -> Result[Self, WorkspaceError]
+pub fn Workspace::same_layout(Self, Self) -> Bool
 pub fn Workspace::save_json(Self) -> String
 pub fn Workspace::set_minimum(Self, String, Size) -> Result[Self, WorkspaceError]
 pub fn Workspace::sized_snapshot(Self, Size, divider~ : Int32, rules~ : Map[String, GroupSizing]) -> Result[LayoutSnapshot, String]
