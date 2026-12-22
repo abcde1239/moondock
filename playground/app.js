@@ -45,7 +45,7 @@ const overlaysUI = createOverlays({
 });
 const tabManagement = createTabManagement({ getState, apply, setStatus, revealTab: (id) => view.revealTab(id) });
 const view = createScene({ surface, scene, overlaysUI, dispatch, apply, openTabManagement: tabManagement.open });
-const workspaceTools = createWorkspaceTools({ getState, apply, setStatus, revealTab: view.revealTab });
+const workspaceTools = createWorkspaceTools({ getState, previewRequest, apply, setStatus, revealTab: view.revealTab });
 createEventLog(subscribe);
 const controls = createControls({ getState, dispatch, apply, focusTab: view.focusTab, choice: $('tab-choice'), changeOverlay, presets });
 const input = bindInput({

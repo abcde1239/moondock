@@ -38,6 +38,22 @@ async function setRatio(page, id, ratio) {
 }
 
 export function registerWorkspaceTools(smoke) {
+  smoke('whole-group edge preview leaves the tree intact and one undo restores it', async page => {
+    await openDisclosure(page, 'workspace-tools');
+    await choose(page, { 'tab-choice': 'terminal', 'dock-edge': 'bottom' });
+    const initial = await sourceTree(page);
+    await byId(page, 'preview-edge').click();
+    assert.match(await byId(page, 'edge-result').innerText(), /960 × 242 px/);
+    assert.deepEqual(await sourceTree(page), initial);
+    await byId(page, 'commit-edge').click();
+    await noError(page);
+    const moved = await sourceTree(page);
+    assert.equal(moved.root.axis, 'vertical');
+    assert.deepEqual(moved.root.second, owner(initial, 'terminal'));
+    await byId(page, 'undo').click();
+    assert.deepEqual(await sourceTree(page), initial);
+  });
+
   smoke('workspace controls create, split, merge and move stable tab IDs, with undo and redo', async (page) => {
     const scratch = 'smoke-scratch.mbt';
     const moving = 'workspace.mbt';

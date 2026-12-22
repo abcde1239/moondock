@@ -49,6 +49,7 @@ test('preview, failed resize and external mutations do not affect the committed 
   host.snapshot().workspace.root.active = 'b';
   assert.equal(host.resize(1, 80).error, 'too small');
   host.run({ type: 'preview' });
+  host.run({ type: 'previewTo' });
   assert.equal(calls.at(-1).width, 100);
   assert.equal(host.snapshot().workspace.root.active, 'a');
   assert.equal(host.snapshot().groups.g.width, 100);

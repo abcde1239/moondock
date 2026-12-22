@@ -385,3 +385,67 @@ test "docking preview and commit enforce the same center and edge permissions" {
     preview["preview"],
   )
 }
+
+///|
+test "explicit root preview and commit agree; closed slots and locked descendants participate in permissions" {
+  let req = request(editing_fixture(), 330)
+  for kind in ["previewTo", "dockTo"] {
+    req["action"] = {
+      "type": @json.to_json(kind),
+      "sourceKind": "group",
+      "id": "left",
+      "placement": "root",
+      "zone": "bottom",
+      "ratio": 5000,
+    }
+    let reply = send(req)
+    let expected : Json = { "x": 0, "y": 43, "width": 330, "height": 37 }
+    if kind == "previewTo" {
+      assert_eq(reply["workspace"], editing_fixture())
+      assert_eq(reply["preview"], expected)
+    } else {
+      assert_eq(object_fields(reply["groups"], "groups")["left"], expected)
+      assert_true(
+        editing_node(reply, "left")
+        is Group(_, [_, { closed: true, .. }], Some("a")),
+      )
+    }
+    req["permissions"] = { "b": { "movable": false } }
+    tools_expect_error(send(req), "not movable")
+    req["permissions"] = { "d": { "splittable": false } }
+    tools_expect_error(send(req), "not splittable")
+    req["permissions"] = Json::object({})
+    req["locked"] = ["right"]
+    tools_expect_error(send(req), "Locked group")
+    req["locked"] = []
+  }
+}
+
+///|
+test "explicit node edge and indexed insertion use visible destination geometry" {
+  let req = request(editing_fixture(), 330)
+  req["action"] = {
+    "type": "dockTo",
+    "sourceKind": "tab",
+    "id": "d",
+    "placement": "node",
+    "target": "left",
+    "zone": "top",
+    "ratio": 5000,
+  }
+  assert_true(editing_node(send(req), "dock-group-1") is Group(_, _, Some("d")))
+  req["action"] = {
+    "type": "dockTo",
+    "sourceKind": "group",
+    "id": "left",
+    "placement": "insert",
+    "target": "right",
+    "index": 1,
+  }
+  guard editing_node(send(req), "right") is Group(_, tabs, Some("a")) else {
+    fail("missing inserted group")
+  }
+  assert_eq(tabs.map(t => t.id), ["c", "a", "b", "d"])
+  req["manual"] = ["right"]
+  tools_expect_error(send(req), "HiddenGroup")
+}

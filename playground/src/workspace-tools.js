@@ -13,7 +13,7 @@ const eventNames = new Map(Object.entries({
   activated: '激活', selection: '选择', metadata: '属性变更', resized: '尺寸调整', layout: '布局变更',
 }));
 const actionNames = new Map(Object.entries({
-  move: '直接移动', splitTab: '拆出标签', splitGroup: '新建组', merge: '合并组', ratio: '设置比例', equalize: '全局均分',
+  dockTo: '指定位置停靠', move: '直接移动', splitTab: '拆出标签', splitGroup: '新建组', merge: '合并组', ratio: '设置比例', equalize: '全局均分',
   metadata: '编辑属性', undo: '撤销', redo: '重做', add: '新增标签', remove: '移除标签', select: '选择标签',
   close: '关闭标签', reopen: '重开标签', activate: '激活标签', drag: '拖动分隔条', dock: '拖动停靠',
   load: '加载预设', builtin: '内置预设', reset: '重置', import: '导入', viewport: '视口',
@@ -53,7 +53,7 @@ function freshNodeIds(index, tabId) {
   return { splitId: take('split'), groupId: take('group') };
 }
 
-export function createWorkspaceTools({ getState, apply, setStatus, revealTab }) {
+export function createWorkspaceTools({ getState, previewRequest, apply, setStatus, revealTab }) {
   const toolStatus = 'workspace-tools-status';
   const metaStatus = 'metadata-status';
   let formBaseline;
@@ -96,6 +96,7 @@ export function createWorkspaceTools({ getState, apply, setStatus, revealTab }) 
     return { entry, maxIndex, moveIssue, splitIssue, splitSourceIssue, mergeIssue, ratioIssue, equalizeIssue, split };
   }
   function renderButtons(state) {
+    $('edge-result').textContent = '';
     const info = available(state);
     enabled('move-index', info.moveIssue);
     $('move-index').max = String(info.maxIndex);
@@ -126,6 +127,7 @@ export function createWorkspaceTools({ getState, apply, setStatus, revealTab }) 
     fillSelect($('merge-target'), targets, targets.find(([id]) => !groupLocked(state, id))?.[0], '无其他组');
     const splits = [...state.index.splits.values()].map(({ id, axis }) => [id,
       `${axisName(axis)} · ${id}${state.lockedSplits.has(id) ? ' · 已锁定' : ''}`]);
+    fillSelect($('dock-anchor'), [['', '整个工作区'], ...groups, ...splits], '', '整个工作区');
     fillSelect($('ratio-split'), splits, null, '无分隔条');
     renderRatio(state);
     renderButtons(state);
@@ -223,6 +225,25 @@ export function createWorkspaceTools({ getState, apply, setStatus, revealTab }) 
     if (event.key !== 'Enter' || event.isComposing) return;
     event.preventDefault();
     if (!$('split-group').disabled) $('split-form').requestSubmit($('split-group'));
+  });
+  $('dock-to-form').addEventListener('input', () => { $('edge-result').textContent = ''; });
+  onSubmit('dock-to-form', (state, event) => {
+    const entry = state.index.tabs.get(state.selected);
+    const sourceKind = $('dock-source-kind').value;
+    const target = $('dock-anchor').value;
+    const output = $('edge-result');
+    if (!entry || (sourceKind === 'tab' && entry.item.closed)) {
+      output.textContent = '请先选择要停靠的开放标签或分组。';
+      return;
+    }
+    const command = { sourceKind, id: sourceKind === 'group' ? entry.group.id : state.selected,
+      placement: target ? 'node' : 'root', target, zone: $('dock-edge').value, ratio: $('dock-ratio').valueAsNumber };
+    if (event.submitter?.id !== 'commit-edge') {
+      const { preview, error } = previewRequest({ ...command, type: 'previewTo' });
+      output.textContent = error || `位置 (${preview.x}, ${preview.y}) · ${preview.width} × ${preview.height} px`;
+      return;
+    }
+    if (submit({ ...command, type: 'dockTo' }, '停靠', '已停靠到指定边缘。')) revealTab(getState().selected);
   });
   onSubmit('merge-form', (state) => {
     const { mergeIssue } = available(state);

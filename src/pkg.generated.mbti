@@ -37,6 +37,17 @@ pub(all) struct DockRequest {
   new_ids : (String, String)?
 }
 
+pub(all) enum DockSource {
+  FromTab(String)
+  FromGroup(String)
+}
+
+pub(all) enum DockTarget {
+  InsertAt(String, Int32)
+  RootEdge(DockZone, String, Int32)
+  NodeEdge(String, DockZone, String, Int32)
+}
+
 pub(all) enum DockZone {
   Left
   Right
@@ -117,6 +128,7 @@ pub fn Workspace::adapt(Self, Size, divider~ : Int32, priorities~ : Map[String, 
 pub fn Workspace::add_tab(Self, String, String, Size) -> Result[Self, WorkspaceError]
 pub fn Workspace::close(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::close_tabs(Self, Array[String]) -> Result[Self, WorkspaceError]
+pub fn Workspace::dock_to(Self, DockSource, DockTarget, group_id? : String) -> Result[Self, WorkspaceError]
 pub fn Workspace::equalize(Self) -> Result[Self, WorkspaceError]
 pub fn Workspace::find_node(Self, String) -> Node?
 pub fn Workspace::find_tab(Self, String) -> Tab?
@@ -127,6 +139,7 @@ pub fn Workspace::new(Node?) -> Result[Self, WorkspaceError]
 pub fn Workspace::normalize(Self) -> Layout?
 pub fn Workspace::preview_adaptive_dock(Self, DockRequest, Size, divider~ : Int32, priorities~ : Map[String, Int32], previous~ : Array[String], margin~ : Int32, manual? : Array[String], rules? : Map[String, GroupSizing]) -> Result[(DockPlan, Adapted), WorkspaceError]
 pub fn Workspace::preview_dock(Self, DockRequest, Size, divider~ : Int32) -> Result[DockPlan, WorkspaceError]
+pub fn Workspace::preview_dock_to(Self, DockSource, DockTarget, Size, divider~ : Int32, group_id? : String) -> Result[DockPlan, WorkspaceError]
 pub fn Workspace::remove_tab(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::reopen(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::reorder_tab(Self, String, Int32) -> Result[Self, WorkspaceError]

@@ -18,6 +18,7 @@ fn dispatch_request(input : String) -> Json raise {
   let { workspace, locked, viewport, action, .. } = request
   let kind : String = read(action, "type")
   let updated = match kind {
+    "previewTo" | "dockTo" => return request.explicit_dock(kind == "previewTo")
     "solve" => workspace
     "drag" => {
       let id : String = read(action, "id")

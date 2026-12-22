@@ -60,7 +60,7 @@ export function createHost({ dispatch, mount, onError = console.error, ...initia
     try {
       const candidate = { ...input, ...changes };
       const result = JSON.parse(dispatch(JSON.stringify({ ...candidate, action })));
-      if (result.error || action.type === 'preview') return result;
+      if (result.error || action.type === 'preview' || action.type === 'previewTo') return result;
       input = { ...candidate, workspace: result.workspace, previous: result.hidden };
       view = result;
       reconcile(view);

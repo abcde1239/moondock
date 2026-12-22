@@ -169,6 +169,11 @@ export function createSession({ request, onChange = () => {} }) {
         if (metadata !== state.metadata) publish({ ...state, metadata }, bounded(undo, snapshot(state)), []);
         return ok;
       }
+      case 'dockTo':
+        return commit(command, state, {
+          selected: command.sourceKind === 'group' ? state.index.groups.get(id)?.active : id,
+          exitMaximized: true, requireTreeChange: true,
+        });
       case 'move':
       case 'splitTab':
       case 'splitGroup':
@@ -303,7 +308,7 @@ export function createSession({ request, onChange = () => {} }) {
     },
     preview(action) {
       // A speculative resize can use the real drag action without committing its source tree.
-      if (!['preview', 'drag'].includes(action.type)) return failure('不支持的预演操作。');
+      if (!['preview', 'previewTo', 'drag'].includes(action.type)) return failure('不支持的预演操作。');
       try { return request(action, current.state); } catch (error) { return failure(error); }
     },
   };
