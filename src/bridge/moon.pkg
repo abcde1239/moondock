@@ -1,0 +1,11 @@
+import {
+  "local/moondock" @dock,
+  "moonbitlang/core/debug",
+  "moonbitlang/core/json",
+}
+
+options(
+  link: { "js": { "format": "esm" } },
+)
+
+pkgtype(kind: "foreign_library")

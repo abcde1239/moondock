@@ -1,0 +1,19 @@
+.workspace-disclosure { border-top: 1px solid var(--soft-line); font-size: 12px; }
+.workspace-disclosure > summary { padding: 7px 13px; color: var(--accent); cursor: pointer; }
+.workspace-tools-body, #metadata-form { padding: 0 13px 10px; }
+.workspace-form, .workspace-form fieldset { display: grid; gap: 6px; }
+.workspace-form h3 { margin: 0; font-size: 12px; font-weight: 650; }
+.workspace-form + .workspace-form { margin-top: 8px; padding-top: 7px; border-top: 1px solid var(--soft-line); }
+.workspace-form label { display: grid; gap: 3px; min-width: 0; color: var(--muted); }
+.workspace-form :is(input:not([type="checkbox"]), select, textarea) { width: 100%; min-width: 0; padding: 4px 5px; }
+.workspace-form button { justify-self: start; padding: 4px 7px; }
+.workspace-grid { display: grid; gap: 5px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.workspace-actions, .meta-flags { display: flex; gap: 5px 8px; flex-wrap: wrap; }
+.meta-flags label { display: inline-flex; align-items: center; gap: 3px; }
+.meta-flags input { margin: 0; accent-color: var(--accent); }
+.workspace-status { color: var(--muted); overflow-wrap: anywhere; }
+.workspace-status:not(:empty) { margin-top: 5px; }
+.workspace-status[data-kind="error"] { color: var(--error); }
+.workspace-status[data-kind="ok"] { color: var(--good); }
+.workspace-events { margin: 0; padding: 0 13px 8px 30px; color: var(--muted); overflow-wrap: anywhere; }
+.workspace-events li + li { margin-top: 3px; }

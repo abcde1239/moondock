@@ -1,0 +1,12 @@
+{
+  "name": "moondock-browser-smoke",
+  "version": "0.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test smoke.mjs",
+    "install-browser": "playwright-core install chromium"
+  },
+  "devDependencies": {
+    "playwright-core": "1.66.1"
+  }
+}

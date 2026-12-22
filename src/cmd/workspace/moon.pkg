@@ -1,0 +1,6 @@
+import {
+  "local/moondock" @dock,
+  "moonbitlang/core/debug",
+}
+
+pkgtype(kind: "executable")

@@ -1,0 +1,5 @@
+import {
+  "local/moondock" @dock,
+}
+
+pkgtype(kind: "executable")

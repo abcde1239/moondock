@@ -1,0 +1,169 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "local/moondock"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+
+// Errors
+
+// Types and methods
+pub struct Adapted {
+  visible : Workspace
+  hidden : Array[String]
+  rects : Map[String, Rect]
+  required : Size
+  minimum : Size
+  restoration : Map[String, Size]
+}
+
+pub(all) enum Axis {
+  Horizontal
+  Vertical
+}
+
+pub struct DockPlan {
+  // private fields
+}
+pub fn DockPlan::commit(Self) -> Workspace
+pub fn DockPlan::rect(Self) -> Rect
+
+pub(all) struct DockRequest {
+  tab_id : String
+  target_group : String
+  zone : DockZone
+  new_ids : (String, String)?
+}
+
+pub(all) enum DockZone {
+  Left
+  Right
+  Top
+  Bottom
+  Center
+}
+
+pub(all) struct GroupSizing {
+  max_width : Int32?
+  max_height : Int32?
+  preferred_width : Int32?
+  preferred_height : Int32?
+  fixed_width : Int32?
+  fixed_height : Int32?
+}
+
+pub(all) enum Hit {
+  Divider(String)
+  Target(String, DockZone)
+}
+
+pub(all) enum Layout {
+  Panel(String, Size)
+  Split(Axis, Layout, Layout)
+  SplitRatio(Axis, Int32, Layout, Layout)
+}
+pub fn Layout::solve(Self, Size, divider~ : Int32) -> Result[Map[String, Rect], LayoutError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum LayoutError {
+  InvalidSize(Size)
+  InvalidDivider(Int32)
+  InvalidRatio(Int32)
+  DuplicateId(String)
+  MinimumOverflow
+  InsufficientSpace(required~ : Size, available~ : Size)
+}
+
+pub struct LayoutSnapshot {
+  groups : Map[String, Rect]
+  dividers : Map[String, Rect]
+  // private fields
+}
+pub fn LayoutSnapshot::drag_ratio(Self, String, Int32) -> Result[Int32, WorkspaceError]
+pub fn LayoutSnapshot::hit(Self, Int32, Int32) -> Hit?
+
+pub(all) enum Node {
+  Group(String, Array[Tab], String?)
+  Split(String, Axis, Int32, Node, Node)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Rect {
+  x : Int32
+  y : Int32
+  width : Int32
+  height : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Size {
+  width : Int32
+  height : Int32
+}
+
+pub(all) struct Tab {
+  id : String
+  minimum : Size
+  closed : Bool
+}
+
+pub struct Workspace {
+  // private fields
+}
+pub fn Workspace::activate(Self, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::adapt(Self, Size, divider~ : Int32, priorities~ : Map[String, Int32], previous~ : Array[String], margin~ : Int32, manual? : Array[String], rules? : Map[String, GroupSizing]) -> Result[Adapted, WorkspaceError]
+pub fn Workspace::add_tab(Self, String, String, Size) -> Result[Self, WorkspaceError]
+pub fn Workspace::close(Self, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::close_tabs(Self, Array[String]) -> Result[Self, WorkspaceError]
+pub fn Workspace::equalize(Self) -> Result[Self, WorkspaceError]
+pub fn Workspace::find_node(Self, String) -> Node?
+pub fn Workspace::find_tab(Self, String) -> Tab?
+pub fn Workspace::load_json(String) -> Result[Self, String]
+pub fn Workspace::merge_groups(Self, String, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::move_tab(Self, String, String, Int32) -> Result[Self, WorkspaceError]
+pub fn Workspace::new(Node?) -> Result[Self, WorkspaceError]
+pub fn Workspace::normalize(Self) -> Layout?
+pub fn Workspace::preview_adaptive_dock(Self, DockRequest, Size, divider~ : Int32, priorities~ : Map[String, Int32], previous~ : Array[String], margin~ : Int32, manual? : Array[String], rules? : Map[String, GroupSizing]) -> Result[(DockPlan, Adapted), WorkspaceError]
+pub fn Workspace::preview_dock(Self, DockRequest, Size, divider~ : Int32) -> Result[DockPlan, WorkspaceError]
+pub fn Workspace::remove_tab(Self, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::reopen(Self, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::reorder_tab(Self, String, Int32) -> Result[Self, WorkspaceError]
+pub fn Workspace::resize_pixels(Self, String, Int32, Size, divider~ : Int32) -> Result[Self, WorkspaceError]
+pub fn Workspace::resize_ratio(Self, String, Int32) -> Result[Self, WorkspaceError]
+pub fn Workspace::save_json(Self) -> String
+pub fn Workspace::set_minimum(Self, String, Size) -> Result[Self, WorkspaceError]
+pub fn Workspace::sized_snapshot(Self, Size, divider~ : Int32, rules~ : Map[String, GroupSizing]) -> Result[LayoutSnapshot, String]
+pub fn Workspace::snapshot(Self, Size, divider~ : Int32) -> Result[LayoutSnapshot, WorkspaceError]
+pub fn Workspace::solve(Self, Size, divider~ : Int32) -> Result[Map[String, Rect], WorkspaceError]
+pub fn Workspace::split_group(Self, String, DockZone, String, String, String, Size, Int32) -> Result[Self, WorkspaceError]
+pub fn Workspace::split_tab(Self, String, String, DockZone, String, String, Int32) -> Result[Self, WorkspaceError]
+pub fn Workspace::swap_groups(Self, String, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::validate(Self) -> Result[Unit, WorkspaceError]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WorkspaceError {
+  Geometry(LayoutError)
+  InvalidId(String)
+  DuplicateId(String)
+  InvalidActive(String)
+  UnknownNode(String)
+  UnknownTab(String)
+  NotSplit(String)
+  ClosedTab(String)
+  OpenTab(String)
+  HiddenSplit(String)
+  InvalidPixels(Int32)
+  ZeroSpan(String)
+  InvalidDock
+  NotGroup(String)
+  HiddenGroup(String)
+  DepthLimit(Int32)
+  InvalidTabIndex(Int32)
+  Sizing(String)
+}
+
+// Type aliases
+
+// Traits

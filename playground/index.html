@@ -1,0 +1,314 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#11131a">
+  <title>布局实验台 · MoonDock</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 28 28'%3E%3Crect x='4' y='4' width='20' height='20' rx='5' fill='%23bfb0ff'/%3E%3Cpath d='M11 5v18m0-9h12' stroke='%232b2540' stroke-width='2'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="./style.css">
+  <link rel="stylesheet" href="./overlays.css">
+  <link rel="stylesheet" href="./workspace-tools.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="top-inner">
+      <div class="brand">
+        <svg viewBox="0 0 28 28" width="32" height="32" aria-hidden="true">
+          <rect x="4" y="4" width="20" height="20" rx="5" fill="none" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M11 5v18m0-9h12" stroke="currentColor" stroke-width="1.8"/>
+          <path d="M15 8h5v3h-5z" fill="currentColor"/>
+        </svg>
+        <span>MoonDock</span><span class="brand-tag">PLAYGROUND</span>
+      </div>
+      <div class="actions" id="file-actions">
+        <span id="engine-status" class="engine-badge">等待引擎</span>
+        <button type="button" id="import-button" disabled>导入 JSON</button>
+        <button type="button" id="export-button" disabled>导出 JSON</button>
+        <button type="button" id="reset-button" class="button-muted" disabled>重置</button>
+      </div>
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <div>
+        <p class="eyebrow"><span></span> WORKSPACE / LAB</p>
+        <h1 id="page-title">布局实验台</h1>
+        <p class="subtitle">拖动标签和分隔条，缩小视口观察折叠，再放大恢复布局。</p>
+      </div>
+      <fieldset id="presets" class="presets" disabled>
+        <legend class="sr-only">工作区预设</legend>
+        <button type="button" data-preset="develop" aria-pressed="true">开发工作区</button>
+        <button type="button" data-preset="debug" aria-pressed="false">调试工作区</button>
+      </fieldset>
+    </section>
+
+    <div class="workbench">
+      <section class="card lab" aria-labelledby="viewport-title">
+        <div class="card-header viewport-header">
+          <h2 id="viewport-title"><span class="section-icon" aria-hidden="true">▤</span> 工作区视口</h2>
+          <fieldset class="viewport-controls" id="viewport-controls" disabled>
+            <legend class="sr-only">工作区视口尺寸</legend>
+            <label class="size-field"><span aria-hidden="true">W</span><input id="viewport-width" aria-label="视口宽度（像素）" type="number" min="1" max="2400" step="1" value="960"></label>
+            <span class="times" aria-hidden="true">×</span>
+            <label class="size-field"><span aria-hidden="true">H</span><input id="viewport-height" aria-label="视口高度（像素）" type="number" min="1" max="2400" step="1" value="490"></label>
+            <span class="unit">px</span>
+            <button type="button" id="compact" class="button-accent">窄屏</button>
+            <button type="button" id="expand">默认尺寸</button>
+          </fieldset>
+        </div>
+        <div class="layout-toolbar">
+          <fieldset class="tool-group" id="tab-tools" disabled>
+            <legend class="sr-only">所选标签与标签组</legend>
+            <span id="tool-selection" class="tool-selection">未选择标签</span>
+            <button type="button" id="tab-left" aria-label="标签左移" disabled>左移</button>
+            <button type="button" id="tab-right" aria-label="标签右移" disabled>右移</button>
+            <button type="button" id="toggle-maximize" disabled>最大化组</button>
+          </fieldset>
+          <fieldset class="tool-group" id="swap-tools" disabled>
+            <legend class="sr-only">交换标签组</legend>
+            <select id="swap-target" aria-label="交换目标组" disabled><option value="">选择目标组</option></select>
+            <button type="button" id="swap-groups" disabled>交换组</button>
+          </fieldset>
+          <fieldset class="tool-group" id="history-tools" disabled>
+            <legend class="sr-only">布局历史</legend>
+            <button type="button" id="undo" disabled>撤销</button>
+            <button type="button" id="redo" disabled>重做</button>
+          </fieldset>
+        </div>
+        <div class="preset-toolbar">
+          <form id="save-preset-form" class="tool-group">
+            <input id="preset-name" type="text" aria-label="本机预设名称" placeholder="本机预设名称" autocomplete="off" disabled>
+            <button type="submit" id="save-preset" disabled>保存</button>
+          </form>
+          <div class="tool-group">
+            <select id="saved-presets" aria-label="本机已保存预设" disabled><option value="">本机预设</option></select>
+            <button type="button" id="load-preset" disabled>加载</button>
+            <button type="button" id="delete-preset" disabled>删除</button>
+          </div>
+          <p id="preset-status" role="status"></p>
+        </div>
+        <div id="stage" class="stage">
+          <div id="surface" class="surface" aria-label="模拟 IDE 工作区">
+            <div id="scene" class="scene">
+              <div class="empty-board"><span aria-hidden="true">◫</span><strong>等待布局引擎</strong><small>请将 engine.js 放在本目录，并通过本地 HTTP 打开。</small></div>
+            </div>
+            <div id="preview" class="preview" aria-hidden="true" hidden><span id="preview-label"></span></div>
+          </div>
+        </div>
+        <div class="lab-footer">
+          <p id="status" role="status" aria-live="polite">尚未加载工作区</p>
+          <span id="scale" class="mono">—</span>
+        </div>
+        <details id="keyboard-help" class="keyboard-help">
+          <summary>键盘操作</summary>
+          <p>先聚焦标签：← / → 切换，Shift + ← / → 调序，Shift + F10 打开标签菜单。聚焦分隔条：方向键调整 12 px，按住 Shift 调整 1 px，双击分隔条重置。</p>
+          <p>Ctrl / ⌘ + Z 撤销，Ctrl / ⌘ + Shift + Z 或 Ctrl + Y 重做。Esc 关闭菜单、取消拖动或退出最大化。编辑输入框时不接管快捷键。</p>
+        </details>
+        <div id="closed-tray" class="closed-tray" hidden>
+          <span>已关闭</span><div id="closed-tabs" class="chips"></div>
+        </div>
+      </section>
+
+      <aside class="inspector" aria-label="布局检查器">
+        <section class="card" aria-labelledby="diagnostic-title">
+          <div class="card-header"><h2 id="diagnostic-title"><span class="section-icon" aria-hidden="true">◎</span> 布局诊断</h2><span id="layout-state" class="state-chip">待求解</span></div>
+          <dl class="metrics">
+            <div><dt>完整布局所需</dt><dd id="required">—</dd></div>
+            <div><dt>当前最低尺寸</dt><dd id="minimum">—</dd></div>
+          </dl>
+          <div class="hidden-row"><span title="未配置优先级，不会自动折叠">受保护（无优先级）</span><div id="protected-groups" class="chips">—</div></div>
+        </section>
+        <section id="adaptive-policy" class="card" aria-labelledby="policy-title">
+          <div class="card-header"><h2 id="policy-title"><span class="section-icon" aria-hidden="true">⇆</span> 自适应策略</h2></div>
+          <form id="policy-form" class="policy-form" aria-labelledby="policy-title">
+            <label for="policy-group">标签组</label>
+            <select id="policy-group" name="group" disabled><option value="">无可选标签组</option></select>
+            <fieldset id="policy-fields" disabled>
+              <legend class="sr-only">标签组策略</legend>
+              <div class="policy-values">
+                <label for="policy-priority">优先级</label>
+                <input id="policy-priority" name="priority" type="number" min="-2147483648" max="2147483647" step="1" required aria-describedby="policy-help">
+                <label class="policy-protection"><input id="policy-protected" name="protected" type="checkbox" aria-describedby="policy-help"> 受保护</label>
+              </div>
+              <p id="policy-help" class="policy-note">数值越低越早折叠；受保护的组不会自动折叠。</p>
+              <div class="policy-actions">
+                <button type="submit" id="apply-policy" class="button-accent">应用策略</button>
+                <button type="button" id="toggle-manual" aria-describedby="manual-help">主动隐藏</button>
+              </div>
+              <p id="manual-help" class="policy-note">重新显示后重新参与布局，空间不足时仍可能折叠。</p>
+            </fieldset>
+          </form>
+          <details id="group-tools" class="group-tools">
+            <summary>组选项：尺寸、锁定与停靠模式</summary>
+            <div class="group-tools-body">
+              <form id="sizing-form" aria-label="组尺寸规则">
+                <fieldset id="sizing-fields" disabled aria-describedby="sizing-help">
+                  <legend class="sr-only">组尺寸（逻辑像素）</legend>
+                  <div class="sizing-grid">
+                  <span>最大</span>
+                  <input id="max-width" name="maxWidth" aria-label="最大宽度" type="number" min="1" max="2147483647" step="1" placeholder="宽">
+                  <input id="max-height" name="maxHeight" aria-label="最大高度" type="number" min="1" max="2147483647" step="1" placeholder="高">
+                  <span>首选</span>
+                  <input id="preferred-width" name="preferredWidth" aria-label="首选宽度" type="number" min="1" max="2147483647" step="1" placeholder="宽">
+                  <input id="preferred-height" name="preferredHeight" aria-label="首选高度" type="number" min="1" max="2147483647" step="1" placeholder="高">
+                  <span>固定</span>
+                  <input id="fixed-width" name="fixedWidth" aria-label="固定宽度" type="number" min="1" max="2147483647" step="1" placeholder="宽">
+                  <input id="fixed-height" name="fixedHeight" aria-label="固定高度" type="number" min="1" max="2147483647" step="1" placeholder="高">
+                  </div>
+                  <div class="policy-actions">
+                    <button id="apply-sizing" type="submit" class="button-accent">应用尺寸</button>
+                    <button id="clear-sizing" type="button">清除尺寸</button>
+                  </div>
+                </fieldset>
+              </form>
+              <p id="sizing-help" class="policy-note">留空不限，单位 px。仅约束停靠区域；最大化、浮动不受此限制。首选为 50% 分割时的参考值，实际受比例与空间影响。固定尺寸参与折叠与恢复计算。</p>
+              <div class="policy-actions" aria-label="组锁定及停靠模式">
+                <button id="toggle-lock" type="button" aria-describedby="lock-help" disabled>锁定组</button>
+                <button id="float-group" type="button" disabled>浮动</button>
+                <button id="rail-group" type="button" disabled>侧栏</button>
+                <button id="restore-group" type="button" disabled>归位</button>
+              </div>
+              <p id="lock-help" class="policy-note">锁定后可激活标签，但不能关闭、移动、调整尺寸或主动隐藏。</p>
+              <p id="group-tools-error" class="policy-note" hidden></p>
+            </div>
+          </details>
+          <div class="policy-result">
+            <h3>主动隐藏</h3>
+            <ul id="manual-groups" class="chips policy-list"><li class="dim">无</li></ul>
+          </div>
+          <div class="policy-result">
+            <h3>自动折叠</h3>
+            <div id="hidden-groups"><ul id="fold-reasons" class="policy-list"><li class="dim">无</li></ul></div>
+            <p id="restoration-help" class="policy-note" hidden>宽高缺口是距恢复阈值的差值。阈值含余量，按当前可见布局逐一计算，不保证同时恢复。</p>
+          </div>
+        </section>
+        <section class="card" aria-labelledby="minimum-title">
+          <div class="card-header"><h2 id="minimum-title"><span class="section-icon" aria-hidden="true">⊞</span> 标签最小尺寸</h2><span class="mini-label">PX</span></div>
+          <form id="minimum-form" class="minimum-form">
+            <fieldset id="minimum-fields" disabled>
+              <legend class="sr-only">标签最小尺寸编辑</legend>
+              <label class="select-field"><span class="sr-only">标签</span><select id="tab-choice"></select></label>
+              <div class="minimum-row">
+                <label>宽 <input id="minimum-width" type="number" min="0" max="2147483647" step="1" required></label>
+                <label>高 <input id="minimum-height" type="number" min="0" max="2147483647" step="1" required></label>
+                <button type="submit" class="button-accent">应用</button>
+              </div>
+            </fieldset>
+          </form>
+          <details id="tab-management" class="tab-management">
+            <summary>标签管理</summary>
+            <div class="tab-management-body">
+              <form id="add-tab-form" aria-label="新增标签">
+                <label for="add-tab-group">目标组</label>
+                <select id="add-tab-group" disabled></select>
+                <label for="add-tab-id">标签 ID（即显示名称）</label>
+                <div class="add-tab-row">
+                  <input id="add-tab-id" type="text" placeholder="例如 notes.mbt" autocomplete="off" spellcheck="false" required disabled>
+                  <button id="add-tab" type="submit" class="button-accent" aria-describedby="add-tab-hint" disabled>新增</button>
+                </div>
+                <p class="policy-note" id="add-tab-hint">默认最小尺寸 120 × 80 px。</p>
+              </form>
+              <div class="remove-tab-row">
+                <p class="policy-note" id="remove-tab-hint">从布局中移除上方选中的标签（含已关闭）；不同于关闭，仍可撤销。</p>
+                <button id="remove-tab" type="button" aria-describedby="remove-tab-hint" disabled>移除所选标签</button>
+              </div>
+              <p id="tab-management-status" class="policy-note" role="status"></p>
+            </div>
+          </details>
+          <details id="tab-metadata" class="workspace-disclosure">
+            <summary>标签属性</summary>
+            <form id="metadata-form" class="workspace-form" aria-label="标签元数据">
+              <p id="metadata-selection" class="policy-note">先在上方选择标签。</p>
+              <fieldset id="metadata-fields" disabled>
+                <legend class="sr-only">所选标签的元数据</legend>
+                <div class="workspace-grid">
+                  <label>标题<input id="meta-title" type="text" placeholder="留空使用标签名称"></label>
+                  <label>图标<input id="meta-icon" type="text" placeholder="例如 ◆"></label>
+                </div>
+                <label>数据（JSON）<textarea id="meta-data" rows="2" spellcheck="false" placeholder="null"></textarea></label>
+                <div class="meta-flags">
+                  <label><input id="meta-dirty" type="checkbox">未保存</label>
+                  <label><input id="meta-pinned" type="checkbox">固定标签</label>
+                  <label><input id="meta-closable" type="checkbox">可关闭</label>
+                  <label><input id="meta-movable" type="checkbox">可移动</label>
+                  <label><input id="meta-splittable" type="checkbox">可拆出</label>
+                </div>
+                <button id="apply-metadata" type="submit" class="button-accent">应用属性</button>
+              </fieldset>
+              <p id="metadata-status" class="workspace-status" role="status"></p>
+            </form>
+          </details>
+        </section>
+        <section class="card tree-card" aria-labelledby="tree-title">
+          <div class="card-header"><h2 id="tree-title"><span class="section-icon" aria-hidden="true">⌘</span> 工作区树</h2><span class="mini-label" title="P 表示组的折叠优先级">结构 / 优先级</span></div>
+          <details id="workspace-tools" class="workspace-disclosure">
+            <summary>分组与布局工具</summary>
+            <div class="workspace-tools-body">
+              <p id="workspace-tool-selection" class="policy-note">先在「标签最小尺寸」选择要移动或拆出的标签。</p>
+              <form id="move-tab-form" class="workspace-form" novalidate aria-label="直接移动标签">
+                <h3>移动所选标签</h3>
+                <div class="workspace-grid">
+                  <label>目标组<select id="move-target" disabled></select></label>
+                  <label>开放位置<input id="move-index" type="number" min="0" step="1" value="0" required disabled></label>
+                </div>
+                <p class="policy-note" id="move-help">仅计算开放标签；从 0 开始。</p>
+                <button id="move-tab" type="submit" aria-describedby="move-help" disabled>移动标签</button>
+              </form>
+              <form id="split-form" class="workspace-form" novalidate aria-label="拆出标签或新建分组">
+                <h3>从目标组四边拆分</h3>
+                <label>目标组<select id="split-target" disabled></select></label>
+                <div class="workspace-grid">
+                  <label>新组方向<select id="split-zone" disabled><option value="left">左侧</option><option value="right" selected>右侧</option><option value="top">上方</option><option value="bottom">下方</option></select></label>
+                  <label>首侧比例（基点）<input id="split-ratio" type="number" min="0" max="10000" step="1" value="5000" required disabled></label>
+                </div>
+                <button id="split-tab" type="submit" disabled>拆出所选标签</button>
+                <label>新标签 ID<input id="split-group-tab-id" type="text" autocomplete="off" spellcheck="false" placeholder="例如 notes.mbt" disabled></label>
+                <button id="split-group" type="submit" disabled>新建带标签的组</button>
+                <p class="policy-note">新标签最小尺寸 120 × 80 px；组和分隔条 ID 自动生成。首侧指左侧或上方。</p>
+              </form>
+              <form id="merge-form" class="workspace-form" aria-label="合并分组">
+                <h3>合并分组</h3>
+                <div class="workspace-grid">
+                  <label>来源组（将移除）<select id="merge-source" disabled></select></label>
+                  <label>保留的目标组<select id="merge-target" disabled></select></label>
+                </div>
+                <button id="merge-groups" type="submit" disabled>合并到目标组</button>
+              </form>
+              <form id="ratio-form" class="workspace-form" novalidate aria-label="分隔比例和全局均分">
+                <h3>分隔比例</h3>
+                <div class="workspace-grid">
+                  <label>分隔条<select id="ratio-split" disabled></select></label>
+                  <label>首侧比例（0–10000）<input id="ratio-value" type="number" min="0" max="10000" step="1" required disabled></label>
+                </div>
+                <p class="policy-note">5000 = 50%。实际尺寸仍受组尺寸与可用空间约束。</p>
+                <div class="workspace-actions"><button id="apply-ratio" type="submit" disabled>应用比例</button><button id="equalize" type="button" disabled>全局均分</button></div>
+              </form>
+              <p id="workspace-tools-status" class="workspace-status" role="status"></p>
+            </div>
+          </details>
+          <div id="tree" class="tree"><p class="dim">等待求解</p></div>
+          <details id="workspace-events" class="workspace-disclosure">
+            <summary>最近操作事件 <span id="workspace-event-count" class="dim"></span></summary>
+            <ol id="workspace-event-list" class="workspace-events"><li class="dim">暂无事件</li></ol>
+          </details>
+        </section>
+      </aside>
+    </div>
+  </main>
+
+  <dialog id="import-dialog" aria-labelledby="import-title">
+    <div class="dialog-heading"><h1 id="import-title">导入工作区</h1><span class="mini-label">JSON / SCHEMA 1</span></div>
+    <form id="import-form">
+      <label for="import-text">粘贴工作区 JSON 或选择文件</label>
+      <textarea id="import-text" rows="10" spellcheck="false" placeholder='{"schema":1,"root":null}' required autofocus></textarea>
+      <label class="file-input"><span class="sr-only">选择 JSON 文件</span><input id="import-file" type="file" accept=".json,application/json"></label>
+      <p id="import-error" class="dialog-error" role="alert"></p>
+      <div class="dialog-actions"><button type="button" id="cancel-import">取消</button><button type="submit" class="button-accent">导入</button></div>
+    </form>
+  </dialog>
+</body>
+</html>

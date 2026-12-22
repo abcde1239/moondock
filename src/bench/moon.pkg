@@ -1,0 +1,4 @@
+import {
+  "local/moondock" @dock,
+  "moonbitlang/core/bench",
+} for "wbtest"
