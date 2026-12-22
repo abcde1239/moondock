@@ -41,6 +41,10 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
     if (!point) return null;
     const drop = dropTarget(getState(), surface, current, point, scroll);
     if (!drop?.action) return drop;
+    if (drop.floating) {
+      const result = previewRequest({ ...drop.action, type: 'previewFloat' });
+      return { ...drop, ...result, commit: { ...drop.action, type: 'floatDrop' } };
+    }
     const explicit = Boolean(drop.action.placement);
     const result = previewRequest({ ...drop.action, type: explicit ? 'previewTo' : 'preview' });
     return { ...drop, ...result, commit: { ...drop.action, type: explicit ? 'dockTo' : 'dock' } };
@@ -76,7 +80,7 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
     if (!preview.hidden) {
       drawPreview(result.preview);
       const scope = result.zone === 'center' ? '' : result.label;
-      const label = result.marker ? result.label : [scope, zoneName(result.zone)].filter(Boolean).join(' · ');
+      const label = result.floating || result.marker ? result.label : [scope, zoneName(result.zone)].filter(Boolean).join(' · ');
       $('preview-label').textContent = label;
       setStatus(`${label} · 松开停靠 / Esc 取消`, 'preview');
     } else {
@@ -114,21 +118,22 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
     const type = $('divider-double').value;
     if (type !== 'none') apply({ type, id: divider.dataset.id, ...(type === 'ratio' ? { ratio: 5000 } : {}) });
   });
-  scene.addEventListener('pointerdown', (event) => {
+  surface.addEventListener('pointerdown', (event) => {
     if (getState().maximizedGroup !== null || !event.isPrimary || event.button !== 0 || gesture) return;
     const target = event.target.closest('[data-control="tab"], [data-control="group"], [data-control="divider"]');
-    if (!target || target.closest('[data-dock-overlay]')) return;
+    if (!target || target.closest('.overlay-drawer') || getState().maximizedFloat != null) return;
     const { control, id, axis } = target.dataset;
     if (control === 'divider' ? getState().lockedSplits.has(id) : control === 'tab' && !canMoveTab(getState(), id)) return;
     blockedClickUntil = 0;
     gesture = {
-      kind: control, id, axis, pointer: event.pointerId,
+      fromFloat: !!target.closest('.overlay-float'), kind: control, id, axis, pointer: event.pointerId,
       startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false,
     };
     if (gesture.kind === 'divider') target.focus({ preventScroll: true });
   });
   document.addEventListener('pointermove', (event) => {
     if (event.pointerId !== gesture?.pointer) return;
+    gesture.alt = event.altKey;
     gesture.shift = event.shiftKey;
     gesture.x = event.clientX;
     gesture.y = event.clientY;
@@ -145,6 +150,7 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
     const current = gesture;
     current.x = event.clientX;
     current.y = event.clientY;
+    current.alt = event.altKey;
     current.shift = event.shiftKey;
     const drop = current.kind !== 'divider' && current.moved ? resolveDrop(current, false) : null;
     const delta = current.kind === 'divider' && current.moved ? dragDelta(current) : 0;
@@ -160,7 +166,8 @@ export function bindInput({ surface, scene, preview, importDialog, getState, app
   }
   for (const type of ['keydown', 'keyup']) {
     document.addEventListener(type, event => {
-      if (event.key !== 'Shift' || !gesture?.moved || gesture.kind === 'divider') return;
+      if (!['Shift', 'Alt'].includes(event.key) || !gesture?.moved || gesture.kind === 'divider') return;
+      gesture.alt = event.altKey;
       gesture.shift = event.shiftKey;
       if (!frame) frame = requestAnimationFrame(renderGesture);
     });

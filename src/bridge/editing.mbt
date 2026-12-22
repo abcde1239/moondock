@@ -120,7 +120,7 @@ fn DispatchRequest::edit(
     }
     "minimum" => {
       let id : String = read(action, "id")
-      require_tab_unlocked(locked, workspace, root_id, id)
+      require_tab_unlocked(locked, workspace, id)
       check(workspace.set_minimum(id, read_minimum(action)))
     }
     "ratio" => {

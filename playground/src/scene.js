@@ -135,7 +135,7 @@ export function createScene({ surface, scene, overlaysUI, dispatch, apply, openT
       (next ?? $('compact')).focus({ preventScroll: true });
       if (next?.dataset.control === 'tab') revealTabControl(next);
     }
-    overlaysUI.render(state, maximizedGroup);
+    if (!motion.moved) overlaysUI.render(state, maximizedGroup);
   }
 
   function renderTree(state) {

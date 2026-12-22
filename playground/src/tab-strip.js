@@ -191,6 +191,9 @@ export function createTabStrip({ state, group, locked, apply, activate, focusTab
     control.setAttribute('aria-expanded', 'false');
     appendTabLabel(control, meta);
     if (overlay) {
+      control.dataset.control = 'tab';
+      control.dataset.id = id;
+      control.toggleAttribute('data-draggable', state.overlays[group.id]?.mode === 'float' && !locked && meta.movable && state.maximizedFloat == null);
       control.dataset.overlayFocus = JSON.stringify(['tab', group.id, id]);
       control.title = description;
       control.addEventListener('click', () => activate(id));
@@ -271,7 +274,7 @@ export function createTabStrip({ state, group, locked, apply, activate, focusTab
     })), undefined, group.active);
   });
   bar.append(lane, overflow);
-  if (!overlay && !locked && state.maximizedGroup === null && group.tabs.every(tab => {
+  if ((!overlay || state.overlays[group.id]?.mode === 'float') && !locked && state.maximizedFloat == null && state.maximizedGroup === null && group.tabs.every(tab => {
     const meta = tabMeta(state, tab.id);
     return meta.movable && meta.groupMovable;
   })) {

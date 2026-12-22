@@ -235,3 +235,10 @@ pub fn Workspace::remove_tab(
   }
   Ok(Workspace::{ root: updated, })
 }
+
+///|
+/// Resolve a tab's owning group, including closed slots, without copying its subtree.
+pub fn Workspace::group_of_tab(self : Workspace, id : String) -> String? {
+  guard self.root is Some(root) else { return None }
+  locate_workspace_tab(root, id).map(found => found.group_id)
+}

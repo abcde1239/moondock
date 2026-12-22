@@ -107,6 +107,7 @@ try {
     Invoke-Step 'Node unit tests' $runPlayground {
         $tests = @(Get-ChildItem -LiteralPath 'tests' -File -Filter '*.test.mjs' | Sort-Object Name | ForEach-Object FullName)
         if (!$tests.Count) { throw 'No Node tests found under tests/.' }
+        $env:MOONDOCK_ENGINE = $artifact
         Invoke-Native node (@('--test') + $tests)
     }
     $runBrowser = $runPlayground -and $Browser -and $results['JS release bridge build'] -eq 'PASS'

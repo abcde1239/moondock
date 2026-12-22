@@ -18,6 +18,7 @@ export function createClient(dispatch) {
         workspace: candidate.workspace, width: candidate.width, height: candidate.height,
         divider: DIVIDER, priorities: candidate.priorities,
         manual: [...new Set([...candidate.manual, ...Object.keys(candidate.overlays)])],
+        floating: Object.keys(candidate.overlays).filter(id => candidate.overlays[id].mode === 'float'),
         sizing: candidate.sizing, locked: candidate.locked, dividerLocks: candidate.dividerLocks, previous: candidate.hidden,
         permissions: wirePermissions(candidate.metadata), action,
       })));

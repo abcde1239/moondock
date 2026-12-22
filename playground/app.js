@@ -56,7 +56,13 @@ const input = bindInput({
 });
 bindFiles({ importDialog, getState, dispatch, stopGesture: input.stopGesture });
 
-function render(state, type) {
+function render(state, type, previous) {
+  if (type === 'overlay' && previous.layout === state.layout) {
+    overlaysUI.render(state, state.maximizedGroup);
+    controls.renderLayoutTools(state);
+    setStatus(statusText());
+    return;
+  }
   if (type === 'select') {
     controls.renderMinimum(state);
     tabManagement.renderSelection(state);

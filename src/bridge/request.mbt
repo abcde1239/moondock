@@ -73,6 +73,7 @@ priv struct DispatchRequest {
   workspace : @dock.Workspace
   root_id : String?
   locked : Map[String, Unit]
+  floating : Map[String, Unit]
   divider_locks : Map[String, Unit]
   permissions : Map[String, TabPermissions]
   viewport : Viewport
@@ -100,6 +101,12 @@ fn decode_request(input : String) -> DispatchRequest raise {
     @json.parse(input, reject_duplicate_keys=true, preserve_number_repr=true),
     "request",
   )
+  decode_fields(fields)
+}
+
+///|
+fn decode_fields(fields : Map[String, Json]) -> DispatchRequest raise {
+  let floating = read_lock_set(fields, "floating")
   let saved = field(fields, "workspace")
   let saved_fields = object_fields(saved, "workspace")
   let workspace = match @dock.Workspace::from_json_value(saved) {
@@ -126,5 +133,14 @@ fn decode_request(input : String) -> DispatchRequest raise {
   let action = object_fields(field(fields, "action"), "action")
   let permissions = read_permissions(fields)
   let divider_locks = read_lock_set(fields, "dividerLocks")
-  { workspace, root_id, locked, divider_locks, permissions, viewport, action, }
+  {
+    workspace,
+    root_id,
+    locked,
+    floating,
+    divider_locks,
+    permissions,
+    viewport,
+    action,
+  }
 }

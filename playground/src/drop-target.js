@@ -38,9 +38,29 @@ function insertTarget(state, drag, target, lane, scroll) {
 export function dropTarget(state, surface, drag, point, scroll) {
   const { x, y, kind: sourceKind, id } = drag;
   const hit = document.elementFromPoint(x, y);
-  if (hit?.closest('[data-dock-overlay]')) return { error: '浮动窗口或侧栏不能作为停靠目标。' };
-  const zone = outerEdge(surface.getBoundingClientRect(), x, y);
   const base = { sourceKind, id };
+  if (drag.alt) {
+    const width = Math.min(420, state.width), height = Math.min(300, state.height);
+    const rect = { mode: 'float', width, height, x: Math.max(0, point.x - Math.floor(width / 2)), y: Math.max(0, point.y - 16) };
+    return { floating: true, action: { ...base, placement: 'detach', rect }, label: '拆为浮窗' };
+  }
+  const panel = hit?.closest('.overlay-float');
+  if (panel) {
+    const target = panel.dataset.groupId;
+    const lane = hit.closest('.tab-lane');
+    if (lane) {
+      const slot = insertTarget(state, drag, target, lane, scroll);
+      return { ...slot, floating: true, action: { ...base, ...slot.action }, label: '插入浮窗' };
+    }
+    const box = panel.getBoundingClientRect();
+    const u = (x - box.left) / box.width, v = (y - box.top) / box.height;
+    const zone = u < .2 ? 'left' : u > .8 ? 'right' : v < .2 ? 'top' : v > .8 ? 'bottom' : null;
+    const index = state.index.groups.get(target).tabs.filter(t => !t.closed && t.id !== id).length;
+    return { floating: true, label: zone ? '拆分浮窗' : '合并浮窗',
+      action: { ...base, target, index, placement: zone ? 'floatEdge' : 'insert', zone } };
+  }
+  if (hit?.closest('[data-dock-overlay]')) return { error: '侧栏不能作为停靠目标。' };
+  const zone = outerEdge(surface.getBoundingClientRect(), x, y);
   if (zone) return { action: { ...base, placement: 'root', zone, ratio: 5000 }, label: '工作区外沿' };
   const group = hit?.closest('#scene .panel[data-group-id]')?.dataset.groupId;
   if (!group) return null;
@@ -51,8 +71,8 @@ export function dropTarget(state, surface, drag, point, scroll) {
     return { ...slot, action: { ...base, ...slot.action }, label: '插入标签' };
   }
   const anchor = drag.shift ? state.index.parents.get(group) : undefined;
-  if (sourceKind === 'group' || anchor) {
-    return { action: { ...base, placement: 'pointer', ...point, anchor }, label: anchor ? '父级' : '整组' };
+  if (sourceKind === 'group' || anchor || drag.fromFloat) {
+    return { action: { ...base, placement: 'pointer', ...point, anchor }, label: anchor ? '父级' : sourceKind === 'group' ? '整组' : '浮窗标签' };
   }
   return { action: { id, ...point } };
 }

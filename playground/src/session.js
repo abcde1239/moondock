@@ -1,3 +1,4 @@
+import { floatPlan } from './float-plan.js';
 import { preset } from './fixtures.js';
 import { metadataFor, sameJSON, tabMeta, updateMetadata } from './metadata.js';
 import { diffEvents } from './events.js';
@@ -76,6 +77,7 @@ export function createSession({ request, onChange = () => {} }) {
     }
     // An edit can prune a group. Keep only policies that still have a source node.
     const policy = retainPolicy(index.groups, candidate);
+    if (action.type === 'dockTo' && action.sourceKind === 'group') delete policy.overlays[action.id];
     const maximizedGroup = !exitMaximized && visibleGroup(result, state.maximizedGroup) ? state.maximizedGroup : null;
     const floatId = state.maximizedFloat;
     const maximizedFloat = !exitMaximized && floatId !== null && overlayFor(policy, floatId)?.mode === 'float' &&
@@ -183,10 +185,14 @@ export function createSession({ request, onChange = () => {} }) {
         if (metadata !== state.metadata) publish({ ...state, metadata }, bounded(undo, snapshot(state)), []);
         return ok;
       }
+      case 'floatDrop': {
+        const plan = floatPlan(state, command);
+        return commit(plan.action, plan.candidate, { selected: plan.selected, exitMaximized: true });
+      }
       case 'dockTo':
         return commit(command, state, {
           selected: command.sourceKind === 'group' ? state.index.groups.get(id)?.active : id,
-          exitMaximized: true, requireTreeChange: true,
+          exitMaximized: true, requireTreeChange: !(command.sourceKind === 'group' && overlayFor(state, id)),
         });
       case 'move':
       case 'splitTab':
@@ -322,13 +328,20 @@ export function createSession({ request, onChange = () => {} }) {
       try { result = execute(command); } catch (error) { return failure(error); }
       if (current !== before) {
         const after = current.state;
-        onChange(after, command.type);
+        onChange(after, command.type, before.state);
         notify(before.state, after, command.type);
       }
       return result;
     },
     preview(action) {
       // A speculative resize can use the real drag action without committing its source tree.
+      if (action.type === 'previewFloat') {
+        try {
+          const plan = floatPlan(current.state, action);
+          const result = request(plan.action, plan.candidate);
+          return result.error ? result : { preview: plan.preview, zone: action.zone ?? 'center' };
+        } catch (error) { return failure(error); }
+      }
       if (!['preview', 'previewTo', 'drag'].includes(action.type)) return failure('不支持的预演操作。');
       try { return request(action, current.state); } catch (error) { return failure(error); }
     },

@@ -67,3 +67,17 @@ test('renderer exceptions are isolated and failed mounts retry on the next solve
   host.dispose();
   assert.deepEqual(errors, ['mount', 'update', 'dispose']);
 });
+
+test('host skips unchanged frames, explicitly refreshes content and reports visibility transitions', () => {
+  const changes = [], updates = [];
+  const { host } = fixture(id => ({ visibilityChanged: visible => changes.push([id, visible]),
+    update: () => updates.push(id), dispose() {} }));
+  host.resize(100, 80);
+  assert.deepEqual(updates, ['a']);
+  host.refresh('a');
+  host.resize(30, 80);
+  host.resize(31, 80);
+  host.resize(100, 80);
+  assert.deepEqual(updates, ['a', 'a', 'a', 'a']);
+  assert.deepEqual(changes, [['a', true], ['a', false], ['a', true]]);
+});

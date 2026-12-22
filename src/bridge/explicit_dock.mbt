@@ -36,14 +36,16 @@ fn DispatchRequest::explicit_dock(
     }
     "tab" => {
       self.require_move_allowed(id)
-      guard tab_group(workspace, root_id, id) is Some(group) else {
+      guard workspace.group_of_tab(id) is Some(group) else {
         raise DispatchError("UnknownTab: \{id}")
       }
       (FromTab(id), group)
     }
     _ => raise DispatchError("Expected sourceKind tab or group.")
   }
-  ignore(require_visible_group(snapshot, origin))
+  if !self.floating.contains(origin) {
+    ignore(require_visible_group(snapshot, origin))
+  }
   let action = pointer_drop(action, workspace, snapshot)
   let placement : String = read(action, "placement")
   let (target, destination, zone, new_group, edge) : (
@@ -69,7 +71,9 @@ fn DispatchRequest::explicit_dock(
       guard workspace.find_node(anchor) is Some(node) else {
         raise DispatchError("UnknownNode: \{anchor}")
       }
-      self.check_edge_groups(node)
+      if !locked.is_empty() || !self.permissions.is_empty() {
+        self.check_edge_groups(node)
+      }
       let zone = read_edge(action)
       let split = fresh_id(workspace, "dock-split")
       let ratio : Int32 = read(action, "ratio")
@@ -101,7 +105,13 @@ fn DispatchRequest::explicit_dock(
   }
   self.check_drop(source, destination, zone)
   let candidate = check(workspace.dock_to(source, target, group_id?=new_group))
-  let next = viewport.project(candidate)
+  let next_viewport = if source is FromGroup(_) &&
+    self.floating.contains(origin) {
+    { ..viewport, manual: viewport.manual.filter(id => id != origin), }
+  } else {
+    viewport
+  }
+  let next = next_viewport.project(candidate)
   let (_, after) = next
   let rect = require_visible_group(after, destination)
   if edge is Some((anchor, node)) {

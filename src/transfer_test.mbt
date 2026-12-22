@@ -165,3 +165,31 @@ test "merge appends source slots, prefers target active, and preserves closed ta
   assert_eq(workspace.save_json(), before)
   persistence_assert_round_trip(closed_merge)
 }
+
+///|
+test "cross-workspace transfer preserves snapshots, minimums and closed slots" {
+  let a = transfer_fixture()
+  let b = ws_ok(@moondock.Workspace::new(None))
+  let (left, right) = ws_ok(a.transfer_tab(b, "moving", "other", 0))
+  assert_eq(left.group_of_tab("source-closed"), Some("source"))
+  assert_eq(left.group_of_tab("moving"), None)
+  assert_eq(right.group_of_tab("moving"), Some("other"))
+  assert_true(
+    right.find_tab("moving").unwrap().minimum ==
+    a.find_tab("moving").unwrap().minimum,
+  )
+  assert_eq(a.group_of_tab("moving"), Some("source"))
+  assert_eq(b.group_of_tab("moving"), None)
+  assert_true(
+    a.transfer_tab(right, "moving", "other", 0) is Err(DuplicateId(_)),
+  )
+  assert_true(
+    a.transfer_tab(b, "source-closed", "other", 0) is Err(ClosedTab(_)),
+  )
+  assert_true(
+    a.transfer_tab(b, "moving", "other", 1) is Err(InvalidTabIndex(_)),
+  )
+  let (empty, back) = ws_ok(right.transfer_tab(left, "moving", "target", 1))
+  assert_eq(empty.group_of_tab("moving"), None)
+  assert_eq(back.group_of_tab("moving"), Some("target"))
+}

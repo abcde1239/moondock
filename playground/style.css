@@ -187,7 +187,7 @@ fieldset { padding: 0; margin: 0; min-width: 0; border: 0; }
 .tab-item button:focus-visible, .divider:focus-visible { outline-offset: -2px; }
 .tab-item.is-active .tab-select { color: var(--ink); box-shadow: inset 0 2px var(--accent); }
 .tab-select, .overlay-tab { display: flex; align-items: center; min-width: 0; gap: 5px; padding: 4px 6px 4px 9px; }
-.tab-select[data-draggable] { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
+:is(.tab-select, .overlay-tab)[data-draggable] { cursor: grab; touch-action: none; -webkit-user-select: none; user-select: none; }
 .tab-title { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tab-icon { color: var(--accent); flex: none; max-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--mono); }
 .tab-pin, .tab-dirty { flex: none; font-size: 8px; }
@@ -241,10 +241,10 @@ fieldset { padding: 0; margin: 0; min-width: 0; border: 0; }
 .group-grip:hover { color: var(--accent); background: #34394c; }
 .surface:is([data-drag="tab"], [data-drag="group"]) { cursor: grabbing; }
 #insert-marker {
-  position: absolute; z-index: 3; width: 3px; pointer-events: none;
+  position: absolute; z-index: 5; width: 3px; pointer-events: none;
   background: #dacaff; box-shadow: 0 0 5px #a78bfa; border-radius: 2px;
 }
-.preview { position: absolute; z-index: 2; display: grid; place-items: center; overflow: hidden; background: #9b7bef4d; border: 1px solid #d3c0ff; border-radius: 3px; pointer-events: none; }
+.preview { position: absolute; z-index: 4; display: grid; place-items: center; overflow: hidden; background: #9b7bef4d; border: 1px solid #d3c0ff; border-radius: 3px; pointer-events: none; }
 .preview span { color: #f6f1ff; background: #3d305a; border-radius: 4px; padding: 2px 6px; font-size: 11px; white-space: nowrap; }
 
 .inspector { display: grid; gap: 12px; min-width: 0; }

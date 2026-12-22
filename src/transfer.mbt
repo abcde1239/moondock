@@ -163,3 +163,28 @@ pub fn Workspace::merge_groups(
   }
   Ok(Workspace::{ root: Some(updated), })
 }
+
+///|
+/// Move one open tab between independent workspaces. Both snapshots remain
+/// untouched on failure; an empty destination creates its first group.
+pub fn Workspace::transfer_tab(
+  self : Workspace,
+  destination : Workspace,
+  id : String,
+  group : String,
+  index : Int32,
+) -> Result[(Workspace, Workspace), WorkspaceError] {
+  guard self.find_tab(id) is Some(tab) else { return Err(UnknownTab(id)) }
+  if tab.closed {
+    return Err(ClosedTab(id))
+  }
+  let added = match destination.add_tab(group, id, tab.minimum) {
+    Ok(next) => next
+    Err(error) => return Err(error)
+  }
+  let target = match added.reorder_tab(id, index) {
+    Ok(next) => next
+    Err(error) => return Err(error)
+  }
+  self.remove_tab(id).map(source => (source, target))
+}

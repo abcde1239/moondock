@@ -33,7 +33,7 @@ fn DispatchRequest::plan_dock(
   @dock.Rect,
   @dock.DockZone,
 ) raise DispatchError {
-  let { workspace, viewport, action, root_id, locked, .. } = self
+  let { workspace, viewport, action, locked, .. } = self
   let id : String = read(action, "id")
   let x : Int32 = read(action, "x")
   let y : Int32 = read(action, "y")
@@ -42,7 +42,7 @@ fn DispatchRequest::plan_dock(
       "Drop onto a visible tab group, not a divider or outside the workspace.",
     )
   }
-  let source_group = tab_group(workspace, root_id, id)
+  let source_group = workspace.group_of_tab(id)
   self.require_move_allowed(id)
   require_unlocked(locked, group)
   self.check_drop(FromTab(id), group, zone)

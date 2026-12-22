@@ -41,7 +41,7 @@ fn DispatchRequest::check_drop(
   let center = zone is Center
   match source {
     FromTab(id) => {
-      if center && tab_group(self.workspace, self.root_id, id) == Some(target) {
+      if center && self.workspace.group_of_tab(id) == Some(target) {
         return
       }
       self.check_direction(id, target, zone)

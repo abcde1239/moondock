@@ -10,6 +10,7 @@ import {
 } from './helpers.mjs';
 import { registerWorkspaceTools } from './workspace-tools.mjs';
 import { registerDockPolicy } from './dock-policy.mjs';
+import { registerFloating } from './floating.mjs';
 import { registerDockDrag } from './dock-drag.mjs';
 import { registerTabStrip } from './tab-strip.mjs';
 
@@ -395,6 +396,7 @@ smoke('the tab chooser distinguishes a custom 终端 from the built-in terminal 
 registerWorkspaceTools(smoke);
 registerTabStrip(smoke);
 registerDockDrag(smoke);
+registerFloating(smoke);
 registerDockPolicy(smoke);
 
 smoke('standalone host preserves edits, folds and disposes panels', async page => {

@@ -29,25 +29,12 @@ fn find_group(
 }
 
 ///|
-fn tab_group(
-  workspace : @dock.Workspace,
-  root_id : String?,
-  id : String,
-) -> String? {
-  guard root_id is Some(root_id) && workspace.find_node(root_id) is Some(root) else {
-    return None
-  }
-  find_group(root, (_, tabs) => tabs.any(tab => tab.id == id))
-}
-
-///|
 fn require_tab_unlocked(
   locked : Map[String, Unit],
   workspace : @dock.Workspace,
-  root_id : String?,
   id : String,
 ) -> Unit raise DispatchError {
-  if !locked.is_empty() && tab_group(workspace, root_id, id) is Some(group) {
+  if !locked.is_empty() && workspace.group_of_tab(id) is Some(group) {
     require_unlocked(locked, group)
   }
 }

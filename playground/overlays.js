@@ -2,7 +2,7 @@ import {
   appendTabLabel, createTabStrip, disposeTabStrips, revealTabControl, tabDescription, tabPopupContains, tabPresentation,
 } from './src/tab-strip.js';
 
-import { fit, adjust } from './src/float-geometry.js';
+import { fit, adjust, snap } from './src/float-geometry.js';
 
 const RECT_KEYS = ['x', 'y', 'width', 'height'];
 const ARROWS = new Map([
@@ -90,6 +90,9 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
     current.panel.dataset.overlayGesture = current.kind;
     current.preview = adjust(current.start, Math.round(dx * viewport.width / box.width),
       Math.round(dy * viewport.height / box.height), current.kind, viewport);
+    if (current.kind === 'move' && !event.altKey) {
+      current.preview = snap(current.preview, viewport, current.neighbors);
+    }
     place(current.panel, current.preview);
   }
 
@@ -98,6 +101,7 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
       if (gesture || !event.isPrimary || event.button !== 0) return;
       handle.setPointerCapture(event.pointerId);
       gesture = {
+        neighbors: [...entries.values()].filter(e => e.id !== id && e.overlay.mode === 'float').map(e => fit(e.overlay, viewport)),
         id, panel, handle, kind, start, preview: start, pointer: event.pointerId, moved: false,
         clientX: event.clientX, clientY: event.clientY,
       };
@@ -135,7 +139,20 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
     title.title = description;
     if (floating) {
       title.setAttribute('aria-label', `${name} · ${description} · ${locked || zoomed ? '置顶' : '置顶，方向键移动'}`);
+      title.title = `${description} · 双击最大化 / 还原 · Ctrl + ↑ / ↓ 置顶 / 置底`;
       title.addEventListener('click', () => raise(id));
+      title.addEventListener('keydown', event => {
+        if (!event.ctrlKey || zoomed || !['ArrowUp', 'ArrowDown'].includes(event.key)) return;
+        event.preventDefault();
+        if (event.key === 'ArrowUp') raise(id);
+        else {
+          const others = [...order].filter(key => key !== id);
+          order.clear();
+          order.add(id);
+          for (const key of others) order.add(key);
+          orderFloats();
+        }
+      });
       panel.addEventListener('pointerdown', (event) => {
         if (event.isPrimary && event.button === 0) raise(id);
       });
@@ -207,7 +224,7 @@ export function createOverlays({ surface, panelContent, groupName, activate, upd
     if (event.detail === 0) onOutsidePress(event);
   }, true);
   doc.addEventListener('keydown', (event) => {
-    if (event.key !== 'Escape' || event.defaultPrevented || event.target.closest?.('dialog[open]') ||
+    if (surface.dataset.drag || event.key !== 'Escape' || event.defaultPrevented || event.target.closest?.('dialog[open]') ||
       tabPopupContains(event.target)) return;
     if (gesture) releaseGesture();
     else if (drawer) showDrawer(null, { restore: true });

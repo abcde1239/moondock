@@ -19,6 +19,8 @@ fn dispatch_request(input : String) -> Json raise {
   let kind : String = read(action, "type")
   let updated = match kind {
     "previewTo" | "dockTo" => return request.explicit_dock(kind == "previewTo")
+    "transfer" => return request.transfer()
+    "floatEdit" => request.float_edit()
     "solve" => workspace
     "drag" => {
       let id : String = read(action, "id")

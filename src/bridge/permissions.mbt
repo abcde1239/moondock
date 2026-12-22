@@ -73,7 +73,7 @@ fn DispatchRequest::require_close_allowed(
   self : DispatchRequest,
   id : String,
 ) -> Unit raise DispatchError {
-  require_tab_unlocked(self.locked, self.workspace, self.root_id, id)
+  require_tab_unlocked(self.locked, self.workspace, id)
   if self.permissions.get(id) is Some(rule) &&
     self.workspace.find_tab(id) is Some(_) {
     if rule.pinned {
@@ -110,7 +110,7 @@ fn DispatchRequest::require_move_allowed(
   self : DispatchRequest,
   id : String,
 ) -> Unit raise DispatchError {
-  require_tab_unlocked(self.locked, self.workspace, self.root_id, id)
+  require_tab_unlocked(self.locked, self.workspace, id)
   if self.permissions.contains(id) && self.workspace.find_tab(id) is Some(_) {
     require_movable(self.permissions, id)
   }

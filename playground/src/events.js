@@ -36,6 +36,18 @@ export function diffEvents(before, after, action) {
   };
 
   const oldIndex = before.index, newIndex = after.index;
+  if (oldIndex === newIndex && before.metadata === after.metadata && before.layout === after.layout) {
+    // Selection, floating geometry and zoom never change tab ranks or tree topology.
+    if (before.overlays !== after.overlays) {
+      for (const [id, rect] of Object.entries(after.overlays)) {
+        if (Object.hasOwn(before.overlays, id)) resized('overlay', id, sizeOf(before.overlays[id]), sizeOf(rect));
+      }
+    }
+    if (before.selected !== after.selected) emit('selection', { id: after.selected, previous: before.selected });
+    if (before.maximizedFloat !== after.maximizedFloat || before.maximizedGroup !== after.maximizedGroup ||
+      !sameJSON(before.overlays, after.overlays)) emit('layout');
+    return events;
+  }
   const from = tabPositions(oldIndex, newIndex), to = tabPositions(newIndex, oldIndex);
   for (const [id, { group }] of oldIndex.tabs) {
     if (!newIndex.tabs.has(id)) structural('removed', { id, group: group.id });
