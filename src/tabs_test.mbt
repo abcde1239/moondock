@@ -217,3 +217,126 @@ test "batch close is atomic and uses the ordered single-close fallback" {
   assert_eq(workspace.save_json(), before)
   persistence_assert_round_trip(all)
 }
+
+///|
+fn scoped_close_fixture() -> @moondock.Workspace raise {
+  ws_ok(
+    @moondock.Workspace::new(
+      Some(
+        Split(
+          "root",
+          Horizontal,
+          5000,
+          Group(
+            "main",
+            [
+              ws_tab("left", false),
+              ws_tab("anchor", false),
+              ws_tab("closed", true),
+              ws_tab("right", false),
+              ws_tab("last", false),
+            ],
+            Some("right"),
+          ),
+          ws_leaf("tools", "outline"),
+        ),
+      ),
+    ),
+  )
+}
+
+///|
+test "scoped close targets and open tab queries follow group order" {
+  let workspace = scoped_close_fixture()
+  let open = ws_ok(workspace.open_tab_ids("main"))
+  assert_eq(open, ["left", "anchor", "right", "last"])
+  open[0] = "changed"
+  assert_eq(ws_ok(workspace.open_tab_ids("main")), [
+    "left", "anchor", "right", "last",
+  ])
+  let others = ws_ok(workspace.tab_close_targets("anchor", Others))
+  assert_eq(others, ["left", "right", "last"])
+  others[0] = "changed"
+  assert_eq(ws_ok(workspace.tab_close_targets("anchor", Others)), [
+    "left", "right", "last",
+  ])
+  assert_eq(ws_ok(workspace.tab_close_targets("anchor", ToRight)), [
+    "right", "last",
+  ])
+  assert_eq(ws_ok(workspace.tab_close_targets("last", ToRight)), [])
+  assert_eq(ws_ok(workspace.open_tab_ids("tools")), ["outline"])
+  assert_eq(ws_ok(ws_ok(workspace.close("outline")).open_tab_ids("tools")), [])
+}
+
+///|
+test "scoped close reuses ordered close and preserves slots for reopening" {
+  let workspace = scoped_close_fixture()
+  let before = workspace.save_json()
+  let right = ws_ok(workspace.close_tabs_to_right("anchor"))
+  assert_true(right.same_layout(ws_ok(workspace.close_tabs(["right", "last"]))))
+  assert_eq(ws_active(right, "main"), Some("anchor"))
+  assert_eq(ws_ok(right.open_tab_ids("main")), ["left", "anchor"])
+  let left_active = ws_ok(workspace.activate("left"))
+  assert_eq(
+    ws_active(ws_ok(left_active.close_tabs_to_right("anchor")), "main"),
+    Some("left"),
+  )
+  let others = ws_ok(workspace.close_other_tabs("anchor"))
+  assert_true(
+    others.same_layout(ws_ok(workspace.close_tabs(["left", "right", "last"]))),
+  )
+  assert_eq(ws_active(others, "main"), Some("anchor"))
+  assert_eq(lifecycle_tabs(others, "main"), [
+    ("left", true),
+    ("anchor", false),
+    ("closed", true),
+    ("right", true),
+    ("last", true),
+  ])
+  assert_eq(ws_ok(others.open_tab_ids("tools")), ["outline"])
+  let reopened = ws_ok(
+    ws_ok(ws_ok(others.reopen("last")).reopen("left")).reopen("closed"),
+  )
+  assert_eq(ws_ok(reopened.open_tab_ids("main")), [
+    "left", "anchor", "closed", "last",
+  ])
+  assert_eq(workspace.save_json(), before)
+}
+
+///|
+test "scoped close distinguishes invalid anchors and valid empty selections" {
+  let workspace = scoped_close_fixture()
+  let empty = ws_ok(@moondock.Workspace::new(None))
+  assert_true(workspace.open_tab_ids("root") is Err(NotGroup("root")))
+  assert_true(workspace.open_tab_ids("missing") is Err(UnknownNode("missing")))
+  assert_true(empty.open_tab_ids("main") is Err(UnknownNode("main")))
+  assert_true(
+    empty.tab_close_targets("anchor", Others) is Err(UnknownTab("anchor")),
+  )
+  assert_true(
+    workspace.close_other_tabs("missing") is Err(UnknownTab("missing")),
+  )
+  assert_true(
+    workspace.close_tabs_to_right("missing") is Err(UnknownTab("missing")),
+  )
+  assert_true(
+    workspace.tab_close_targets("closed", Others) is Err(ClosedTab("closed")),
+  )
+  assert_true(
+    workspace.tab_close_targets("closed", ToRight) is Err(ClosedTab("closed")),
+  )
+  assert_true(workspace.close_other_tabs("closed") is Err(ClosedTab("closed")))
+  assert_true(
+    workspace.close_tabs_to_right("closed") is Err(ClosedTab("closed")),
+  )
+  let all_closed = ws_ok(workspace.close("outline"))
+  assert_true(
+    all_closed.close_tabs_to_right("outline") is Err(ClosedTab("outline")),
+  )
+  assert_true(
+    ws_ok(workspace.close_tabs_to_right("last")).same_layout(workspace),
+  )
+  assert_true(
+    ws_ok(workspace.close_other_tabs("outline")).same_layout(workspace),
+  )
+}

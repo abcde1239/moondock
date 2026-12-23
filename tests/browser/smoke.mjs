@@ -8,6 +8,9 @@ import { chromium } from 'playwright-core';
 import {
   addTab, bounds, byId, folded, noError, openTabManagement, panel, ready, sourceGroup, sourceTree, tab, tools,
 } from './helpers.mjs';
+import { registerTabActions } from './tab-actions.mjs';
+import { registerLifecycle } from './panel-lifecycle.mjs';
+import { registerViews } from './dock-views.mjs';
 import { registerSdk } from './sdk.mjs';
 import { registerWorkspaceTools } from './workspace-tools.mjs';
 import { registerDockPolicy } from './dock-policy.mjs';
@@ -398,6 +401,9 @@ smoke('the tab chooser distinguishes a custom 终端 from the built-in terminal 
 });
 
 registerSdk(smoke);
+registerTabActions(smoke);
+registerLifecycle(smoke);
+registerViews(smoke);
 
 smoke('Quickstart: real container resize, two drafts, close and reopen', async page => {
   await page.setViewportSize({ width: 375, height: 740 });

@@ -1,3 +1,4 @@
+import { bindTabActions } from './tab-actions.js';
 import { fit, adjust, snap } from './float-geometry.js';
 
 export function revealTab(strip, button) {
@@ -11,6 +12,8 @@ export function revealTab(strip, button) {
 export function bindGestures({ root, api, safe, el, place, state, raise }) {
   const abort = new AbortController();
   const on = (node, type, fn) => node.addEventListener(type, fn, { signal: abort.signal });
+  // Panel content can contain another dock or controls with similar class names.
+  const ownsControl = node => node.closest('.moondock, .md-panel') === root;
   const win = root.ownerDocument.defaultView;
   const apply = command => safe(() => api.execute(command));
   let drag, frame, suppress = false;
@@ -29,6 +32,7 @@ export function bindGestures({ root, api, safe, el, place, state, raise }) {
       { x: 12, y: 12, width: Math.min(400, s.width), height: Math.min(280, s.height) } });
   }
   on(root, 'click', e => {
+    if (!ownsControl(e.target)) return;
     if (suppress && e.detail) return;
     const box = e.target.closest('.md-group');
     if (!box) return;
@@ -38,26 +42,10 @@ export function bindGestures({ root, api, safe, el, place, state, raise }) {
     else if (e.target.closest('.md-close')) apply({ type: 'close', id: state().index.groups.get(group).active });
     else if (e.target.closest('.md-float-toggle')) toggle(group);
   });
-  on(root, 'contextmenu', e => {
-    const tab = e.target.closest('.md-tab');
-    if (!tab) return;
-    e.preventDefault();
-    const menu = el('div', 'md-menu');
-    menu.tabIndex = -1;
-    const box = root.getBoundingClientRect();
-    menu.style.left = `${Math.max(0, Math.min(e.clientX - box.left, box.width - 120))}px`;
-    menu.style.top = `${Math.max(0, Math.min(e.clientY - box.top, box.height - 80))}px`;
-    const group = tab.closest('.md-group').dataset.group;
-    for (const [label, run] of [['Float / dock', () => toggle(group)], ['Close', () => apply({ type: 'close', id: tab.dataset.tab })]]) {
-      const b = el('button', '', label);
-      b.onclick = () => { menu.remove(); run(); };
-      menu.append(b);
-    }
-    menu.onfocusout = event => { if (!menu.contains(event.relatedTarget)) menu.remove(); };
-    root.append(menu); menu.firstChild.focus();
-  });
+  bindTabActions({ root, api, state, el, apply, toggle, on, ownsControl, safe });
   on(root, 'keydown', e => {
-    if (e.key === 'Escape') { root.querySelector('.md-menu')?.remove(); cancel(); return; }
+    if (!ownsControl(e.target)) return;
+    if (e.key === 'Escape') { root.querySelector(':scope > .md-menu')?.remove(); cancel(); return; }
     const tab = e.target.closest('.md-tab'), divider = e.target.closest('.md-divider');
     if (!tab && !divider) return;
     const keys = divider?.dataset.axis === 'vertical' ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'];
@@ -67,39 +55,69 @@ export function bindGestures({ root, api, safe, el, place, state, raise }) {
     if (divider) {
       const id = divider.dataset.split;
       apply({ type: 'drag', id, delta: direction * (e.shiftKey ? 1 : 12) });
-      [...root.querySelectorAll('.md-divider')].find(d => d.dataset.split === id)?.focus();
+      [...root.querySelectorAll(':scope > .md-divider')].find(d => d.dataset.split === id)?.focus();
     } else {
       const tabs = [...tab.closest('.md-tab-strip').querySelectorAll('.md-tab')];
       const id = tabs.at((tabs.indexOf(tab) + direction + tabs.length) % tabs.length).dataset.tab;
       apply({ type: 'activate', id });
-      const next = [...root.querySelectorAll('.md-tab')].find(t => t.dataset.tab === id);
+      const next = [...root.querySelectorAll(':scope > .md-group > .md-tabs > .md-tab-strip > .md-tab')].find(t => t.dataset.tab === id);
       if (next) {
         next.focus({ preventScroll: true });
         revealTab(next.closest('.md-tab-strip'), next);
       }
     }
   });
+  on(root, 'dblclick', e => {
+    if (!ownsControl(e.target) || drag || suppress) return;
+    const bar = e.target.closest('.md-tabs');
+    if (bar && !e.target.closest('.md-close,.md-float-toggle,.md-tab-overflow')) {
+      const id = bar.closest('.md-group').dataset.group;
+      safe(() => api.maximizeGroup(api.maximizedGroup() === id ? null : id));
+      return;
+    }
+    const divider = e.target.closest('.md-divider');
+    if (divider?.parentElement !== root) return;
+    const id = divider.dataset.split;
+    if (state().dividerLocks.includes(id)) return;
+    e.preventDefault();
+    apply({ type: 'ratio', id, ratio: 5000 });
+  });
   on(root, 'pointerdown', e => {
+    if (!ownsControl(e.target)) return;
     if (drag || !e.isPrimary || e.button !== 0) return;
     suppress = false;
+    if (api.maximizedGroup() || e.target.closest('.md-drawer')) return;
     const box = e.target.closest('.md-group');
     if (box?.classList.contains('md-float')) raise(box);
+    const group = box?.dataset.group;
+    const edge = e.target.closest('.md-resize-handle')?.dataset.resizeEdge;
+    if (edge && box?.classList.contains('md-float')) {
+      const s = state();
+      drag = { pointer: e.pointerId, group, x: e.clientX, y: e.clientY, edge, start: fit(s.overlays[group], s) };
+      root.setPointerCapture(e.pointerId);
+      return;
+    }
     const handle = e.target.closest('.md-tab,.md-grip,.md-divider');
     if (!handle) return;
-    const group = box?.dataset.group;
     drag = { pointer: e.pointerId, group, id: handle.dataset.tab ?? group, kind: handle.dataset.tab ? 'tab' : 'group',
       x: e.clientX, y: e.clientY, split: handle.dataset.split, axis: handle.dataset.axis };
   });
   function plan(e) {
     const s = state(), { id, group, kind, split, axis } = drag;
     const dx = Math.round(e.clientX - drag.x), dy = Math.round(e.clientY - drag.y);
+    if (drag.edge) {
+      const { start, edge } = drag;
+      const rect = adjust(start, dx, dy, edge, s);
+      if (rect.x === start.x && rect.y === start.y && rect.width === start.width && rect.height === start.height) return null;
+      return { command: { type: 'float', id: group, rect }, rect };
+    }
     if (split) {
       const delta = axis === 'horizontal' ? dx : dy;
       const r = s.layout.dividers[split];
       return { command: { type: 'drag', id: split, delta }, rect: { ...r, x: r.x + (axis === 'horizontal' ? dx : 0), y: r.y + (axis === 'vertical' ? dy : 0) } };
     }
     const hit = root.ownerDocument.elementFromPoint(e.clientX, e.clientY);
-    if (!root.contains(hit)) return null;
+    if (!root.contains(hit) || hit.closest('.moondock') !== root) return null;
     const target = hit.closest('.md-group');
     if (e.altKey) {
       const bounds = root.getBoundingClientRect();
@@ -113,7 +131,7 @@ export function bindGestures({ root, api, safe, el, place, state, raise }) {
       const rect = snap(r, s, Object.entries(s.overlays).filter(([key]) => key !== group).map(([,v]) => fit(v,s)));
       return { command: { type: 'float', id: group, rect }, rect };
     }
-    if (!target) return null;
+    if (target?.parentElement !== root || target.classList.contains('md-drawer')) return null;
     const dest = target.dataset.group, r = target.getBoundingClientRect();
     const x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
     const zone = hit.closest('.md-tabs') ? 'center' : x < .22 ? 'left' : x > .78 ? 'right' : y < .22 ? 'top' : y > .78 ? 'bottom' : 'center';

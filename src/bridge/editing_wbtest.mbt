@@ -245,6 +245,16 @@ test "tab permissions protect closure and structural moves including closed slot
       "Pinned tab: b",
     ),
     (
+      { "type": "closeRight", "id": "c" },
+      { "d": { "pinned": true } },
+      "Pinned tab: d",
+    ),
+    (
+      { "type": "closeOthers", "id": "d" },
+      { "c": { "closable": false } },
+      "c is not closable",
+    ),
+    (
       { "type": "closeMany", "ids": ["a", "d"] },
       { "d": { "pinned": true } },
       "Pinned tab: d",

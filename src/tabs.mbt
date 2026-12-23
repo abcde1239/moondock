@@ -149,6 +149,84 @@ pub fn Workspace::close_tabs(
 }
 
 ///|
+/// Which open siblings of an open anchor tab to close.
+pub(all) enum TabCloseScope {
+  Others
+  ToRight
+}
+
+///|
+/// Return a fresh array of open tab IDs in the source group's slot order.
+/// An all-closed group returns an empty array; invalid group IDs are errors.
+pub fn Workspace::open_tab_ids(
+  self : Workspace,
+  group_id : String,
+) -> Result[Array[String], WorkspaceError] {
+  guard self.root is Some(root) else { return Err(UnknownNode(group_id)) }
+  let tabs = match locate_workspace_node(root, group_id) {
+    Some(Group(_, tabs, _)) => tabs
+    Some(Split(_, _, _, _, _)) => return Err(NotGroup(group_id))
+    None => return Err(UnknownNode(group_id))
+  }
+  let ids = []
+  for tab in tabs {
+    if !tab.closed {
+      ids.push(tab.id)
+    }
+  }
+  Ok(ids)
+}
+
+///|
+/// Select exactly the IDs a scoped close would close, in source slot order.
+/// The anchor must be open even if no tabs qualify. The result excludes the
+/// anchor, closed slots, and other groups. Use this list for permission checks
+/// before passing it to `close_tabs` on the same workspace snapshot.
+pub fn Workspace::tab_close_targets(
+  self : Workspace,
+  anchor : String,
+  scope : TabCloseScope,
+) -> Result[Array[String], WorkspaceError] {
+  guard self.root is Some(root) else { return Err(UnknownTab(anchor)) }
+  guard locate_workspace_tab(root, anchor) is Some(found) else {
+    return Err(UnknownTab(anchor))
+  }
+  if found.tabs[found.index].closed {
+    return Err(ClosedTab(anchor))
+  }
+  let start = match scope {
+    Others => 0
+    ToRight => found.index + 1
+  }
+  let targets = []
+  for index in start..<found.tabs.length() {
+    let tab = found.tabs[index]
+    if index != found.index && !tab.closed {
+      targets.push(tab.id)
+    }
+  }
+  Ok(targets)
+}
+
+///|
+/// Close all other open tabs in the anchor's group without removing their slots.
+pub fn Workspace::close_other_tabs(
+  self : Workspace,
+  anchor : String,
+) -> Result[Workspace, WorkspaceError] {
+  self.tab_close_targets(anchor, Others).bind(ids => self.close_tabs(ids))
+}
+
+///|
+/// Close the open tabs on the right of the anchor in its group.
+pub fn Workspace::close_tabs_to_right(
+  self : Workspace,
+  anchor : String,
+) -> Result[Workspace, WorkspaceError] {
+  self.tab_close_targets(anchor, ToRight).bind(ids => self.close_tabs(ids))
+}
+
+///|
 pub fn Workspace::reopen(
   self : Workspace,
   id : String,

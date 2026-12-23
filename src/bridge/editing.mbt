@@ -44,8 +44,17 @@ fn DispatchRequest::edit(
         check(workspace.close(id))
       }
     }
-    "closeMany" => {
-      let ids : Array[String] = read(action, "ids")
+    "closeMany" | "closeOthers" | "closeRight" => {
+      let ids : Array[String] = if kind == "closeMany" {
+        read(action, "ids")
+      } else {
+        let scope : @dock.TabCloseScope = if kind == "closeOthers" {
+          Others
+        } else {
+          ToRight
+        }
+        check(workspace.tab_close_targets(read(action, "id"), scope))
+      }
       for id in ids {
         self.require_close_allowed(id)
       }

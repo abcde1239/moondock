@@ -2,6 +2,44 @@ import assert from 'node:assert/strict';
 
 export function registerSdk(smoke) {
   const open = (page, name) => page.goto(new URL(`dist/examples/${name}/`, page.url()).href + 'index.html');
+  smoke('SDK registers a prototype mount with its original receiver', async page => {
+    await open(page, 'minimal');
+    const text = await page.evaluate(async () => {
+      const { createDock } = await import('/dist/web/index.js');
+      const { dispatch } = await import('/engine.js');
+      const container = document.createElement('div');
+      container.style.cssText = 'width:400px;height:240px';
+      document.body.append(container);
+      const dock = createDock({ container, dispatch });
+      class Note {
+        #title = 'Draft';
+        mount(node) { node.textContent = this.#title; }
+      }
+      dock.registerPanel('note', new Note());
+      dock.addPanel({ id: 'draft', component: 'note' });
+      const value = container.querySelector('.md-panel').textContent;
+      dock.dispose();
+      container.remove();
+      return value;
+    });
+    assert.equal(text, 'Draft');
+  });
+  smoke('SDK isolates controls in nested workspaces', async page => {
+    await open(page, 'minimal');
+    await page.locator('[data-panel="welcome"]').waitFor();
+    await page.evaluate(async () => {
+      const { createDock } = await import('/dist/web/index.js');
+      const { dispatch } = await import('/engine.js');
+      const container = document.querySelector('[data-panel="welcome"]');
+      container.replaceChildren();
+      const inner = createDock({ container, dispatch });
+      inner.registerPanel('note', { mount() {} });
+      inner.addPanel({ id: 'inner', component: 'note' });
+    });
+    await page.locator('[data-panel="welcome"] .md-close').click();
+    assert.equal(await page.locator('[data-panel="welcome"] .md-empty').count(), 1);
+    assert.equal(await page.locator('[data-tab="welcome"]').count(), 1);
+  });
   smoke('SDK minimal: split, keyboard resize, drag to merge and context close', async page => {
     await open(page, 'minimal');
     const divider = page.locator('.md-divider');
@@ -19,6 +57,97 @@ export function registerSdk(smoke) {
     await source.click({ button: 'right' });
     await page.locator('.md-menu button').last().click();
     assert.equal(await source.count(), 0);
+  });
+  async function gestureDock(page) {
+    await open(page, 'minimal');
+    await page.evaluate(async () => {
+      const { createDock } = await import('/dist/web/index.js');
+      const { dispatch } = await import('/engine.js');
+      const container = document.createElement('div');
+      container.id = 'gesture-dock';
+      container.style.cssText = 'position:fixed;left:24px;top:24px;width:700px;height:500px;z-index:100';
+      document.body.append(container);
+      const dock = createDock({ container, dispatch });
+      dock.registerPanel('note', { mount() {} });
+      dock.batch([{ type: 'add', id: 'a', component: 'note' },
+        { type: 'splitGroup', target: 'main', zone: 'right', id: 'b', component: 'note',
+          groupId: 'tools', splitId: 'outer', ratio: 4000 },
+        { type: 'splitGroup', target: 'tools', zone: 'bottom', id: 'c', component: 'note',
+          groupId: 'logs', splitId: 'inner', ratio: 6500 }]);
+      const actions = [];
+      dock.subscribe(event => { if (event.type === 'transactionCommitted') actions.push(event.action); });
+      window.gestureDock = { dock, actions };
+    });
+    return page.locator('#gesture-dock');
+  }
+  smoke('SDK resizes floating groups in all eight directions with one undoable commit', async page => {
+    const container = await gestureDock(page);
+    const start = { x: 100, y: 80, width: 300, height: 220 };
+    await page.evaluate(rect => window.gestureDock.dock.execute({ type: 'float', id: 'main', rect }), start);
+    const group = container.locator('[data-group="main"]'), marker = container.locator('.md-preview');
+    const rectOf = locator => locator.evaluate(el => Object.fromEntries(
+      [['x', 'left'], ['y', 'top'], ['width', 'width'], ['height', 'height']].map(([key, prop]) => [key, parseFloat(el.style[prop])])));
+    const saved = () => page.evaluate(() => window.gestureDock.dock.snapshot().floating.main);
+    const stored = rect => ({ ...rect, mode: 'float' });
+    const begin = async (edge, dx, dy, options) => {
+      const { x, y, width, height } = await group.locator(`[data-resize-edge="${edge}"]`).boundingBox();
+      await page.mouse.move(x + width / 2, y + height / 2);
+      await page.mouse.down();
+      await page.mouse.move(x + width / 2 + dx, y + height / 2 + dy, options);
+    };
+    assert.equal(await group.locator('[data-resize-edge]').count(), 8);
+    for (const [edge, [x, y, width, height]] of Object.entries({
+      n: [100, 100, 300, 200], ne: [100, 100, 330, 200], e: [100, 80, 330, 220],
+      se: [100, 80, 330, 240], s: [100, 80, 300, 240], sw: [130, 80, 270, 240],
+      w: [130, 80, 270, 220], nw: [130, 100, 270, 200],
+    })) {
+      const expected = { x, y, width, height };
+      await page.evaluate(() => { window.gestureDock.actions.length = 0; });
+      await begin(edge, 30, 20);
+      await marker.waitFor();
+      assert.deepEqual(await rectOf(marker), expected, edge);
+      assert.deepEqual(await rectOf(group), start, edge);
+      assert.deepEqual(await saved(), stored(start), edge);
+      await page.mouse.up();
+      assert.equal(await marker.count(), 0);
+      assert.deepEqual(await rectOf(group), expected, edge);
+      assert.deepEqual(await saved(), stored(expected), edge);
+      assert.deepEqual(await page.evaluate(() => window.gestureDock.actions), ['float']);
+      await page.evaluate(() => window.gestureDock.dock.undo());
+      assert.deepEqual(await saved(), stored(start), edge);
+    }
+    await begin('nw', 280, 200);
+    await marker.waitFor();
+    assert.deepEqual(await rectOf(marker), { x: 280, y: 204, width: 120, height: 96 });
+    await page.keyboard.press('Escape');
+    await page.mouse.up();
+    assert.equal(await marker.count(), 0);
+    assert.deepEqual(await saved(), stored(start));
+    await begin('se', 420, 250); // First move goes outside the dock; capture keeps the gesture active.
+    await marker.waitFor();
+    assert.deepEqual(await rectOf(marker), { x: 100, y: 80, width: 600, height: 420 });
+    await page.mouse.up();
+    assert.deepEqual(await saved(), stored({ x: 100, y: 80, width: 600, height: 420 }));
+    await group.locator('.md-float-toggle').click();
+    assert.equal(await group.locator('[data-resize-edge]').count(), 0);
+  });
+  smoke('SDK double-click resets only the selected unlocked divider and supports undo', async page => {
+    const container = await gestureDock(page);
+    const outer = container.locator('[data-split="outer"]'), inner = container.locator('[data-split="inner"]');
+    const snapshot = () => page.evaluate(() => window.gestureDock.dock.snapshot().layout);
+    const start = await snapshot(), before = await inner.boundingBox();
+    await inner.dblclick();
+    assert.ok((await inner.boundingBox()).y < before.y);
+    assert.deepEqual(await snapshot(), { ...start, root: { ...start.root, second: { ...start.root.second, ratio: 5000 } } });
+    assert.equal(await inner.evaluate(el => el === document.activeElement), true);
+    await inner.dblclick(); // Already at 50%, so no extra history entry.
+    assert.deepEqual(await page.evaluate(() => window.gestureDock.actions), ['ratio']);
+    await page.evaluate(() => window.gestureDock.dock.undo());
+    assert.deepEqual(await snapshot(), start);
+    await page.evaluate(() => window.gestureDock.dock.execute({ type: 'policies', value: { dividerLocks: ['outer'] } }));
+    await outer.dblclick();
+    assert.deepEqual(await snapshot(), start);
+    assert.deepEqual(await page.evaluate(() => window.gestureDock.actions), ['ratio', 'undo', 'policies']);
   });
   smoke('SDK editor: save an inactive draft, reload it and undo a new tab', async page => {
     await open(page,'editor');

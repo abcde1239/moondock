@@ -121,6 +121,11 @@ pub(all) struct Tab {
   closed : Bool
 }
 
+pub(all) enum TabCloseScope {
+  Others
+  ToRight
+}
+
 pub struct Workspace {
   // private fields
 }
@@ -128,7 +133,9 @@ pub fn Workspace::activate(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::adapt(Self, Size, divider~ : Int32, priorities~ : Map[String, Int32], previous~ : Array[String], margin~ : Int32, manual? : Array[String], rules? : Map[String, GroupSizing]) -> Result[Adapted, WorkspaceError]
 pub fn Workspace::add_tab(Self, String, String, Size) -> Result[Self, WorkspaceError]
 pub fn Workspace::close(Self, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::close_other_tabs(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::close_tabs(Self, Array[String]) -> Result[Self, WorkspaceError]
+pub fn Workspace::close_tabs_to_right(Self, String) -> Result[Self, WorkspaceError]
 pub fn Workspace::dock_to(Self, DockSource, DockTarget, group_id? : String) -> Result[Self, WorkspaceError]
 pub fn Workspace::equalize(Self) -> Result[Self, WorkspaceError]
 pub fn Workspace::equalize_subtree(Self, String) -> Result[Self, WorkspaceError]
@@ -141,6 +148,7 @@ pub fn Workspace::merge_groups(Self, String, String) -> Result[Self, WorkspaceEr
 pub fn Workspace::move_tab(Self, String, String, Int32) -> Result[Self, WorkspaceError]
 pub fn Workspace::new(Node?) -> Result[Self, WorkspaceError]
 pub fn Workspace::normalize(Self) -> Layout?
+pub fn Workspace::open_tab_ids(Self, String) -> Result[Array[String], WorkspaceError]
 pub fn Workspace::preview_adaptive_dock(Self, DockRequest, Size, divider~ : Int32, priorities~ : Map[String, Int32], previous~ : Array[String], margin~ : Int32, manual? : Array[String], rules? : Map[String, GroupSizing]) -> Result[(DockPlan, Adapted), WorkspaceError]
 pub fn Workspace::preview_dock(Self, DockRequest, Size, divider~ : Int32) -> Result[DockPlan, WorkspaceError]
 pub fn Workspace::preview_dock_to(Self, DockSource, DockTarget, Size, divider~ : Int32, group_id? : String) -> Result[DockPlan, WorkspaceError]
@@ -158,6 +166,7 @@ pub fn Workspace::solve(Self, Size, divider~ : Int32) -> Result[Map[String, Rect
 pub fn Workspace::split_group(Self, String, DockZone, String, String, String, Size, Int32) -> Result[Self, WorkspaceError]
 pub fn Workspace::split_tab(Self, String, String, DockZone, String, String, Int32) -> Result[Self, WorkspaceError]
 pub fn Workspace::swap_groups(Self, String, String) -> Result[Self, WorkspaceError]
+pub fn Workspace::tab_close_targets(Self, String, TabCloseScope) -> Result[Array[String], WorkspaceError]
 pub fn Workspace::to_json_value(Self) -> @json.Json
 pub fn Workspace::transfer_tab(Self, Self, String, String, Int32) -> Result[(Self, Self), WorkspaceError]
 pub fn Workspace::validate(Self) -> Result[Unit, WorkspaceError]

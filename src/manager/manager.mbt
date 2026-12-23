@@ -35,6 +35,15 @@ pub fn Manager::snapshot(self : Manager) -> @dock.Workspace {
 }
 
 ///|
+/// Query the current workspace's open tabs in source group order.
+pub fn Manager::open_tab_ids(
+  self : Manager,
+  group_id : String,
+) -> Result[Array[String], @dock.WorkspaceError] {
+  self.current.open_tab_ids(group_id)
+}
+
+///|
 pub fn Manager::subscribe(
   self : Manager,
   callback : (Change, @dock.Workspace) -> Unit,

@@ -22,10 +22,31 @@
 .moondock .md-grip { flex: none; display: grid; place-items: center; width: 20px; cursor: grab; color: var(--md-muted); }
 .moondock :is(.md-tab,.md-grip,.md-divider) { user-select: none; touch-action: none; }
 .moondock .md-panel { flex: 1; min-height: 0; overflow: auto; }
+.moondock .md-resize-handles { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+.moondock .md-resize-handle { position: absolute; pointer-events: auto; user-select: none; touch-action: none; }
+.moondock .md-resize-handle:is([data-resize-edge=n],[data-resize-edge=s]) { inset-inline: 12px; height: 6px; cursor: ns-resize; }
+.moondock .md-resize-handle:is([data-resize-edge=e],[data-resize-edge=w]) { inset-block: 12px; width: 6px; cursor: ew-resize; }
+.moondock .md-resize-handle:is([data-resize-edge=ne],[data-resize-edge=nw],[data-resize-edge=se],[data-resize-edge=sw]) { width: 12px; height: 12px; }
+.moondock .md-resize-handle:is([data-resize-edge=ne],[data-resize-edge=sw]) { cursor: nesw-resize; }
+.moondock .md-resize-handle:is([data-resize-edge=nw],[data-resize-edge=se]) { cursor: nwse-resize; }
+.moondock .md-resize-handle:is([data-resize-edge=n],[data-resize-edge=ne],[data-resize-edge=nw]) { top: 0; }
+.moondock .md-resize-handle:is([data-resize-edge=s],[data-resize-edge=se],[data-resize-edge=sw]) { bottom: 0; }
+.moondock .md-resize-handle:is([data-resize-edge=e],[data-resize-edge=ne],[data-resize-edge=se]) { right: 0; }
+.moondock .md-resize-handle:is([data-resize-edge=w],[data-resize-edge=nw],[data-resize-edge=sw]) { left: 0; }
 .moondock .md-divider { cursor: col-resize; background: var(--md-line); }
 .moondock .md-divider[data-axis=vertical] { cursor: row-resize; }
 .moondock .md-divider:hover { background: var(--md-accent); }
 .moondock .md-empty { inset: 0; display: grid; place-items: center; color: var(--md-muted); }
 .moondock .md-preview { z-index: 2147483646; background: var(--md-accent); opacity: .32; pointer-events: none; }
-.moondock .md-menu { z-index: 2147483647; background: var(--md-panel); border: 1px solid var(--md-line); display: grid; padding: 5px; box-shadow: 0 5px 24px #0003; }
-.moondock .md-menu > button { height: 30px; text-align: left; }
+.moondock .md-menu { z-index: 2147483647; background: var(--md-panel); border: 1px solid var(--md-line); display: grid; padding: 5px; box-shadow: 0 5px 24px #0003; max-height: 100%; max-width: 100%; overflow: auto; }
+.moondock .md-menu > button { height: 30px; text-align: left; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.moondock .md-menu > button:disabled { opacity: .45; cursor: default; }
+.moondock .md-tab-pinned::before { content: '◆'; margin-right: 4px; color: var(--md-accent); font-size: .7em; }
+.moondock .md-tabs > .md-tab-overflow { order: 1; width: 21px; }
+.moondock .md-tabs > .md-float-toggle { order: 2; }
+.moondock .md-tabs > .md-close { order: 3; }
+.moondock .md-menu button:is(:focus-visible,[aria-checked=true]) { outline: 1px solid var(--md-accent); outline-offset: -1px; color: var(--md-accent); }
+.moondock .md-drawer { z-index: 2147483643; box-shadow: 0 0 16px #0005; border-left: 1px solid var(--md-line); }
+.moondock .md-rail { position: absolute; z-index: 2147483644; inset: 0 0 0 auto; width: 28px; max-width: 100%; display: flex; flex-direction: column; overflow: auto; background: var(--md-bar); }
+.moondock .md-rail-tab { writing-mode: vertical-rl; flex: none; padding: 10px 4px; background: transparent; border: 0; font: inherit; color: var(--md-ink); cursor: pointer; }
+.moondock .md-rail-tab:is(:hover,[aria-expanded=true]) { color: var(--md-accent); background: var(--md-panel); }

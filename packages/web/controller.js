@@ -1,6 +1,6 @@
 import { floatPlan } from './float-plan.js';
 import { createClient } from './client.js';
-import { check, emptyDocument, panelDefinition, prune, readDocument, validateDocument } from './document.js';
+import { check, emptyDocument, panelDefinition, panelPatch, prune, readDocument, validateDocument } from './document.js';
 import { diffEvents } from './events.js';
 import { indexWorkspace, int, rectValue, withRatio } from './model.js';
 import { sameJSON } from './metadata.js';
@@ -14,18 +14,30 @@ export class DockError extends Error {
   }
 }
 
-const edits = new Set(['activate', 'close', 'closeMany', 'remove', 'reopen', 'move', 'reorder', 'ratio',
+const edits = new Set(['activate', 'close', 'closeMany', 'closeOthers', 'closeRight', 'remove', 'reopen', 'move', 'reorder', 'ratio',
   'equalize', 'equalizeSubtree', 'minimum', 'merge', 'swap', 'drag', 'dockTo', 'splitTab']);
 const solve = { type: 'solve' };
 const geometry = { ...solve, geometryOnly: true };
 const eventNames = { added: 'panelAdded', removed: 'panelRemoved', moved: 'panelMoved', activated: 'panelActivated',
   closed: 'panelClosed', reopened: 'panelReopened', layout: 'layoutChanged', metadata: 'policyChanged' };
 
-function changes(before, after, action) {
-  if (before.layout === after.layout && before.index === after.index) {
-    return [{ type: 'themeChanged', theme: after.doc.preferences.theme, action }, { type: 'transactionCommitted', action }];
+function presentationChanged(before, after) {
+  return before.title !== after.title || before.icon !== after.icon || before.dirty !== after.dirty;
+}
+
+function* updatedPanels(before, after) {
+  if (before === after) return;
+  for (const id of Object.keys(after)) {
+    if (Object.hasOwn(before, id) && before[id].component === after[id].component &&
+      presentationChanged(before[id], after[id])) yield id;
   }
+}
+
+function changes(before, after, action) {
   const events = diffEvents(before, after, action, { explicitPositions: true }).map(e => ({ ...e, type: eventNames[e.type] ?? e.type }));
+  for (const id of updatedPanels(before.doc.panels, after.doc.panels)) {
+    events.push({ type: 'panelUpdated', id, group: after.index.tabs.get(id).group.id, action });
+  }
   if (before.doc.preferences.theme !== after.doc.preferences.theme) events.push({ type: 'themeChanged', action, theme: after.doc.preferences.theme });
   if (!sameJSON(before.doc.policies, after.doc.policies)) events.push({ type: 'policiesChanged', action });
   for (const id of new Set([...before.index.groups.keys(), ...after.index.groups.keys()])) {
@@ -34,7 +46,7 @@ function changes(before, after, action) {
     if (!sameJSON(Object.hasOwn(before.overlays, id) ? before.overlays[id] : null, Object.hasOwn(after.overlays, id) ? after.overlays[id] : null)) events.push({ type: 'floatingChanged', id, action });
     const active = s => {
       const rect = Object.hasOwn(s.layout.groups, id) && s.layout.groups[id];
-      return (rect?.width && rect?.height || Object.hasOwn(s.overlays, id)) ? s.index.groups.get(id)?.active : null;
+      return (rect?.width && rect?.height || (Object.hasOwn(s.overlays, id) && s.overlays[id].mode === 'float')) ? s.index.groups.get(id)?.active : null;
     };
     const prev = active(before), next = active(after);
     if (prev !== next) {
@@ -47,7 +59,7 @@ function changes(before, after, action) {
 }
 
 export function createController({ dispatch, width = 960, height = 600, divider = 6, theme = 'dark', historyLimit = 50,
-  onError = console.error, render = () => {}, capture = () => {}, cleanup = () => {} }) {
+  onError = console.error, render = () => {}, capture = () => {}, cleanup = () => {}, allowClose = () => true, focus, connectView }) {
   if (typeof dispatch !== 'function') throw new DockError('INVALID', 'Expected dispatch from engine.js; pass { dispatch }');
   if (typeof onError !== 'function') throw new DockError('INVALID', 'onError must be a function');
   if (!int(historyLimit, 0, 1000)) throw new DockError('INVALID', 'historyLimit must be an integer from 0 to 1000');
@@ -70,7 +82,10 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       throw new DockError('INVALID', 'Viewport width and height must be positive 32-bit integers in pixels');
     }
     const p = doc.policies;
-    const result = request({ ...action, diagnostics: true }, { ...viewport, ...p, patchRatio, workspace: doc.layout, manual: [], hidden: previous,
+    // Reserve the rail in the solver, so it cannot cover a docked close button.
+    const rail = Object.values(doc.floating).some(item => item.mode === 'rail');
+    const available = rail ? Math.max(1, viewport.width - 28) : viewport.width;
+    const result = request({ ...action, diagnostics: true }, { ...viewport, width: available, ...p, patchRatio, workspace: doc.layout, manual: [], hidden: previous,
       metadata: p.permissions, overlays: doc.floating, divider: doc.preferences.divider });
     if (result.error) throw new DockError('ENGINE', result.error, undefined, result.reason);
     return result;
@@ -94,14 +109,14 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     } catch (error) { throw new DockError('SAVE', 'Panel save failed; check that save() returns synchronous JSON data', error); }
     return panels === doc.panels ? doc : { ...doc, panels };
   }
-  function draw(reset = false) {
-    try { render(current, registry, reset, report); } catch (error) { report(error); }
+  function draw(reset = false, action) {
+    try { render(current, registry, reset, report, action); } catch (error) { report(error); }
   }
   function publish(next, action, reset = false) {
     const previous = current;
     current = next;
     width = next.width; height = next.height;
-    draw(reset);
+    draw(reset, action);
     if (listeners.size) {
       const subscriptions = [...listeners];
       for (const event of changes(previous, next, action)) {
@@ -127,12 +142,27 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       check(!Object.hasOwn(doc.panels, id), `Duplicate panel: ${id}`);
       check(registry.has(command.component), `Unknown component: ${command.component}. Call registerPanel before adding a panel.`);
       doc.panels = { ...doc.panels, [id]: panelDefinition(command) };
-      const { component, title, data, ...fields } = command;
+      const { component, title, icon, dirty, data, ...fields } = command;
       action = { width: 120, height: 80, group: 'main', ratio: 5000, ...fields };
     } else if (type === 'floatDrop') {
       const plan = floatPlan(state(doc, previous), command);
       action = plan.action;
       doc.floating = plan.candidate.overlays;
+    } else if (type === 'autoHide') {
+      check(typeof command.value === 'boolean', 'Expected a boolean autoHide value');
+      check(indexOf(doc).groups.get(id)?.active, 'Unknown or closed group');
+      const old = Object.hasOwn(doc.floating, id) ? doc.floating[id] : null;
+      if ((old?.mode === 'rail') === command.value) return previous;
+      if (command.value) {
+        const rect = old ?? (Object.hasOwn(previous.groups, id) ? previous.groups[id] : null);
+        const rail = { mode: 'rail', x: 0, y: 0, width: rect?.width || 320, height: rect?.height || height };
+        doc.floating = { ...doc.floating, [id]: rail };
+      } else {
+        doc.floating = { ...doc.floating };
+        delete doc.floating[id];
+      }
+      // Both directions require the same group permissions as detaching a float.
+      action = { type: 'floatEdit', sourceKind: 'group', id, placement: 'detach', target: id };
     } else if (type === 'float') {
       if (command.rect === null && doc.policies.locked.includes(id)) throw new DockError('ENGINE', 'Locked group', undefined, 'POLICY');
       const group = indexOf(doc).groups.get(id);
@@ -146,13 +176,18 @@ export function createController({ dispatch, width = 960, height = 600, divider 
         doc.floating = { ...doc.floating, [id]: { ...command.rect, mode: 'float' } };
         action = { type: 'floatEdit', sourceKind: 'group', id, placement: 'detach', target: id };
       }
-      if (command.rect === null) action = solve;
+      if (command.rect === null) action = { type: 'floatEdit', sourceKind: 'group', id, placement: 'detach', target: id };
     } else if (type === 'ratio') {
       const ratio = command.ratio;
       const result = project(doc, { type, id, ratio, geometryOnly: true }, hidden, undefined,
         () => withRatio(doc.layout, indexOf(doc), id, ratio));
       doc.layout = result.workspace;
       return result;
+    } else if (type === 'updatePanel') {
+      check(typeof id === 'string' && Object.hasOwn(doc.panels, id), `Unknown panel: ${id}`);
+      const previousPanel = doc.panels[id], revised = { ...previousPanel, ...panelPatch(command.patch) };
+      if (presentationChanged(previousPanel, revised)) doc.panels = { ...doc.panels, [id]: revised };
+      return previous;
     } else if (type === 'theme') {
       check(command.value === 'dark' || command.value === 'light', 'Invalid theme');
       doc.preferences = { ...doc.preferences, theme: command.value };
@@ -181,9 +216,13 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       let layout = current.layout;
       for (const command of commands) layout = step(doc, command, layout);
       if (sameJSON(before, doc)) return false;
-      const next = state(doc, layout, undefined, layout === current.layout ? current.index : undefined);
-      remember(before);
+      // A metadata edit changes tab chrome, not the tree or its projection.
+      const index = layout !== current.layout ? undefined : updatedPanels(before.panels, doc.panels).next().done
+        ? current.index : { ...current.index };
+      const next = state(doc, layout, undefined, index);
       const replaced = new Set(commands.filter(c => c.type === 'remove').map(c => c.id));
+      if (!allowClose(next, replaced)) return false;
+      remember(before);
       return publish(next, commands.length === 1 ? commands[0].type : 'batch', replaced.size ? replaced : false);
     });
   }
@@ -191,19 +230,35 @@ export function createController({ dispatch, width = 960, height = 600, divider 
     return guard(() => {
       if (!from.length) return false;
       const doc = from.at(-1), now = current.doc;
-      const themeOnly = !current.hidden.length && doc.layout === now.layout && doc.policies === now.policies &&
+      const sameGeometry = doc.layout === now.layout && doc.policies === now.policies &&
         doc.floating === now.floating && doc.preferences.divider === now.preferences.divider;
-      const next = themeOnly ? { ...current, doc } : state(doc, project(doc, geometry));
-      to.push(save()); from.pop();
-      return publish(next, action, true);
+      const saved = save();
+      const metadata = sameGeometry ? [...updatedPanels(now.panels, doc.panels)] : [];
+      let next;
+      if (metadata.length) {
+        // Replaying tab presentation must not rewind a newer draft.
+        const panels = { ...saved.panels };
+        for (const id of metadata) panels[id] = { ...doc.panels[id], data: saved.panels[id].data };
+        next = { ...current, doc: { ...doc, panels }, index: { ...current.index } };
+      } else {
+        next = sameGeometry && !current.hidden.length ? { ...current, doc } : state(doc, project(doc, geometry));
+        if (!allowClose(next, undefined, saved)) return false;
+      }
+      to.push(saved); from.pop();
+      return publish(next, action, !metadata.length);
     });
+  }
+  function panelView(id) {
+    return typeof id === 'string' && Object.hasOwn(current.doc.panels, id)
+      ? structuredClone({ id, ...current.doc.panels[id] }) : null;
   }
   const api = {
     registerPanel(component, definition) {
       return guard(() => {
-        check(typeof component === 'string' && component && !registry.has(component) && typeof definition?.mount === 'function', 'Invalid or duplicate component');
-        check(definition.singleton === undefined || typeof definition.singleton === 'boolean', 'Invalid singleton flag');
-        if (definition.singleton) {
+        const { mount, singleton } = definition ?? {};
+        check(typeof component === 'string' && component && !registry.has(component) && typeof mount === 'function', 'Invalid or duplicate component');
+        check(singleton === undefined || typeof singleton === 'boolean', 'Invalid singleton flag');
+        if (singleton) {
           // Registering a type must not make a reachable history entry unusable.
           for (const doc of past.concat(future)) {
             let seen = false;
@@ -214,13 +269,37 @@ export function createController({ dispatch, width = 960, height = 600, divider 
             }
           }
         }
-        registry.set(component, { ...definition });
+        registry.set(component, { singleton, mount: mount.bind(definition) });
         try { validateDocument(current.doc, registry); } catch (error) { registry.delete(component); throw error; }
         draw();
       });
     },
     addPanel: options => batch([{ ...options, type: 'add' }]),
     execute: command => batch([command]), batch,
+    updatePanel: (id, patch) => batch([{ type: 'updatePanel', id, patch }]),
+    focusPanel(id) {
+      if (disposed || busy) throw new DockError(disposed ? 'DISPOSED' : 'BUSY', 'Cannot focus panel');
+      const entry = current.index.tabs.get(id);
+      if (!entry || entry.item.closed) return false;
+      if (entry.group.active !== id) batch([{ type: 'activate', id }]);
+      return focus ? focus(id, entry.group.id) : true;
+    },
+    getGroup(id) {
+      if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
+      return structuredClone(current.index.groups.get(id) ?? null);
+    },
+    getPanel(id) {
+      if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
+      return panelView(id);
+    },
+    getPanels() {
+      if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
+      return Array.from(current.index.tabs.keys(), panelView);
+    },
+    getActivePanel(groupId) {
+      if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
+      return panelView(current.index.groups.get(groupId)?.active);
+    },
     undo: () => history(past, future, 'undo'), redo: () => history(future, past, 'redo'),
     preview(command) {
       if (disposed) throw new DockError('DISPOSED', 'Dock disposed');
@@ -252,7 +331,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       doc.layout = result.workspace;
       const next = state(doc, result);
       const before = save();
-      if (sameJSON(before, doc)) return false;
+      if (sameJSON(before, doc) || !allowClose(next, undefined, before)) return false;
       remember(before);
       return publish(next, 'restore', true);
     }),
@@ -272,6 +351,7 @@ export function createController({ dispatch, width = 960, height = 600, divider 
       guard(() => { disposed = true; listeners.clear(); past.length = future.length = 0; cleanup(); registry.clear(); });
     },
   };
+  connectView?.(change => guard(() => { change(); draw(); }));
   draw();
   return api;
 }

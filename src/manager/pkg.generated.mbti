@@ -20,6 +20,8 @@ pub(all) enum Command {
   Add(String, String, @moondock.Size)
   Activate(String)
   Close(String)
+  CloseOtherTabs(String)
+  CloseTabsToRight(String)
   Reopen(String)
   Remove(String)
   Move(String, String, Int32)
@@ -35,6 +37,7 @@ pub struct Manager {
 pub fn Manager::batch(Self, Array[Command]) -> Result[Bool, @moondock.WorkspaceError]
 pub fn Manager::execute(Self, Command) -> Result[Bool, @moondock.WorkspaceError]
 pub fn Manager::new(@moondock.Workspace, limit? : Int32) -> Self
+pub fn Manager::open_tab_ids(Self, String) -> Result[Array[String], @moondock.WorkspaceError]
 pub fn Manager::redo(Self) -> Bool
 pub fn Manager::snapshot(Self) -> @moondock.Workspace
 pub fn Manager::subscribe(Self, (Change, @moondock.Workspace) -> Unit) -> () -> Unit
